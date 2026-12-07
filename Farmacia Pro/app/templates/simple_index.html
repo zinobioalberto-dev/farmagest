@@ -1,0 +1,1878 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Farmácia Pro — Gestão, Stock e Encomendas</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#0d9488" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --primary: #0d9488;
+      --primary-dark: #0f766e;
+      --accent: #0ea5e9;
+      --danger: #dc2626;
+      --warn: #d97706;
+      --success: #059669;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --radius: 10px;
+      --shadow: 0 2px 8px rgba(15,23,42,0.06);
+      --pharmacy-cross: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60' viewBox='0 0 60 60'%3E%3Crect width='60' height='60' fill='none'/%3E%3Cpath d='M30 10v40M10 30h40' stroke='%230d9488' stroke-width='2' stroke-linecap='round' opacity='0.04'/%3E%3C/svg%3E");
+    }
+    [data-theme="dark"] {
+      --bg: #0b0f1a;
+      --card: #111827;
+      --primary: #14b8a6;
+      --primary-dark: #0d9488;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: #1e293b;
+      --pharmacy-cross: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60' viewBox='0 0 60 60'%3E%3Crect width='60' height='60' fill='none'/%3E%3Cpath d='M30 10v40M10 30h40' stroke='%2314b8a6' stroke-width='2' stroke-linecap='round' opacity='0.06'/%3E%3C/svg%3E");
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: linear-gradient(135deg, #0d9488, #0ea5e9); color: var(--text); font-family: "Inter", system-ui, sans-serif; line-height: 1.5; }
+    
+    /* Accessibility: Skip link */
+    .skip-link {
+      position: absolute; top: -100%; left: 50%; transform: translateX(-50%);
+      background: var(--primary); color: white; padding: 12px 24px;
+      border-radius: 0 0 8px 8px; z-index: 100; font-weight: 600;
+      text-decoration: none; transition: top 0.2s;
+    }
+    .skip-link:focus { top: 0; outline: none; box-shadow: 0 0 0 3px rgba(13,148,136,0.4); }
+    
+    /* Focus visible for keyboard navigation */
+    :focus:not(:focus-visible) { outline: none; }
+    :focus-visible {
+      outline: 3px solid var(--primary);
+      outline-offset: 2px;
+      box-shadow: 0 0 0 3px rgba(13,148,136,0.3);
+    }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 3px solid var(--primary);
+      outline-offset: 2px;
+    }
+    
+    /* High contrast mode support */
+    @media (prefers-contrast: high) {
+      :root { --border: #000; --muted: #333; }
+      [data-theme="dark"] { --border: #fff; --muted: #ccc; }
+    }
+    
+    /* Reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+    
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 12px; position: sticky; top: 0; z-index: 50;
+      box-shadow: var(--shadow);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-logo { width: 40px; height: 40px; background: linear-gradient(135deg, var(--primary), var(--accent)); border-radius: 10px; display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 1.2rem; }
+    .brand-name { font-size: 1.2rem; font-weight: 800; letter-spacing: -0.02em; }
+    header { background: var(--card); border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; position: sticky; top: 0; z-index: 50; box-shadow: var(--shadow); }
+    .container { max-width: 1200px; margin: 0 auto; padding: 24px 16px; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab-btn {
+      background: transparent; color: var(--muted); border: 1px solid transparent;
+      padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.85rem;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { color: var(--text); background: var(--bg); border-color: var(--border); }
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .header-actions { display: flex; align-items: center; gap: 10px; }
+    .theme-btn { background: transparent; border: 1px solid var(--border); color: var(--muted); padding: 6px 10px; border-radius: 8px; cursor: pointer; font-size: 1rem; }
+    .theme-btn:hover { background: var(--bg); color: var(--text); }
+    .user-info { display: none; align-items: center; gap: 10px; font-size: 0.85rem; }
+    .user-avatar { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, var(--primary), var(--accent)); color: #fff; font-weight: 700; display: grid; place-items: center; }
+    .logout-btn { background: transparent; border: 1px solid var(--border); color: var(--muted); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 0.8rem; font-weight: 600; }
+    .logout-btn:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+    .login-overlay {
+      position: fixed; inset: 0; z-index: 100; display: none; align-items: center; justify-content: center;
+      padding: 20px; background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
+    }
+    .login-overlay.show { display: flex; }
+    .login-box { background: var(--card); border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); padding: 32px; width: 100%; max-width: 380px; }
+    .login-box h2 { margin: 0 0 6px; font-size: 1.5rem; font-weight: 800; }
+    .login-box p.sub { margin: 0 0 24px; color: var(--muted); font-size: 0.9rem; }
+    .login-box form { display: flex; flex-direction: column; gap: 16px; }
+    .login-box label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+    .login-box input { padding: 12px 14px; font-size: 1rem; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); }
+    .login-box input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(13,148,136,0.2); }
+    .login-box .btn-primary { width: 100%; padding: 14px; font-size: 0.95rem; font-weight: 700; background: var(--primary); color: #fff; border: none; border-radius: 10px; cursor: pointer; }
+    .login-box .btn-primary:hover { background: var(--primary-dark); }
+    .container { max-width: 1200px; margin: 0 auto; padding: 24px 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); }
+    .card h2 { margin-top: 0; font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .card h2::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
+    label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-top: 12px; margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem;
+      font-family: inherit; color: var(--text); background: var(--bg); transition: border 0.15s, box-shadow 0.15s;
+    }
+    input::placeholder { color: var(--muted); }
+    input:hover, select:hover { border-color: var(--border); }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(13,148,136,0.15); }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600; padding: 10px 16px; cursor: pointer; transition: all 0.15s; }
+    .btn-primary { background: var(--primary); color: #fff; box-shadow: 0 2px 6px rgba(13,148,136,0.3); }
+    .btn-primary:hover { background: var(--primary-dark); box-shadow: 0 4px 12px rgba(13,148,136,0.4); }
+    .btn-secondary { background: var(--bg); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: var(--border); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-sm { padding: 6px 10px; font-size: 0.75rem; }
+    .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; }
+    .modal.hidden { display: none; }
+    .modal-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.45); backdrop-filter: blur(2px); }
+    .modal-panel { position: relative; width: min(480px, 92vw); max-height: 90vh; overflow-y: auto; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; box-shadow: var(--shadow); animation: modalIn 0.2s ease; }
+    @keyframes modalIn { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
+    .modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+    .modal-header h3 { margin: 0; font-size: 1.1rem; font-weight: 700; }
+    .btn-close { background: transparent; border: none; font-size: 1.5rem; line-height: 1; color: var(--muted); cursor: pointer; padding: 0 4px; }
+    .btn-close:hover { color: var(--text); }
+    .msg { padding: 8px 12px; border-radius: 8px; font-size: 0.85rem; }
+    .msg.error { color: var(--danger); background: rgba(214,39,40,0.1); border: 1px solid var(--danger); }
+    .msg.ok { color: var(--success); background: rgba(13,148,136,0.1); border: 1px solid var(--success); }
+    .msg { margin-top: 12px; font-size: 0.85rem; font-weight: 600; min-height: 1.2em; }
+    .msg.success { color: var(--success); }
+    .msg.error { color: var(--danger); }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; background: var(--bg); position: sticky; top: 0; }
+    tbody tr:hover { background: var(--bg); }
+    .badge { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; }
+    .b-warn { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+    .b-ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .b-err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .b-info { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+    .hidden { display: none !important; }
+    .toolbar { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+    .toolbar input { flex: 1; min-width: 200px; }
+    .toolbar select { width: auto; min-width: 180px; }
+    .empty { color: var(--muted); text-align: center; padding: 32px 16px; font-size: 0.9rem; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); text-align: center; }
+    .kpi-card .kpi-value { font-size: 2rem; font-weight: 800; color: var(--primary); line-height: 1.2; }
+    .kpi-card .kpi-label { font-size: 0.8rem; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.05em; }
+    .chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 20px; }
+    .chart-card { min-height: 300px; }
+    .chart-card canvas { max-height: 220px; }
+    @media (max-width: 640px) { .form-row { grid-template-columns: 1fr; } header { padding: 12px 16px; } .container { padding: 16px; } .chart-grid { grid-template-columns: 1fr; } .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+  </style>
+</head>
+<body>
+  <!-- Skip link for screen readers -->
+  <a href="#main" class="skip-link">Saltar para o conteúdo principal</a>
+  
+  <div class="login-overlay" id="loginOverlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <div class="login-box">
+      <h2 id="loginTitle">Farmácia Pro</h2>
+      <p class="sub">Entre com as suas credenciais</p>
+      <form id="loginForm">
+        <div><label for="lUser">Utilizador</label><input id="lUser" autocomplete="username" required /></div>
+        <div><label for="lPass">Palavra-passe</label><input id="lPass" type="password" autocomplete="current-password" required /></div>
+        <button class="btn btn-primary" type="submit">Entrar</button>
+      </form>
+      <p class="sub" style="margin-top:16px;font-size:0.8rem;">Demo: <code>admin / admin</code> ou <code>director / director</code></p>
+    </div>
+  </div>
+
+  <header>
+    <div class="brand">
+      <div class="brand-logo">+</div>
+      <span class="brand-name">Farmácia Pro</span>
+    </div>
+    <div class="user-info" id="userInfo" style="display:flex;">
+      <div class="user-avatar" id="userAvatar" aria-hidden="true">DR</div>
+      <div>
+        <div class="user-name" id="userName"></div>
+        <div class="user-role" id="userRole" style="font-size:0.7rem;color:var(--muted);"></div>
+      </div>
+      <button class="logout-btn" id="logoutBtn" aria-label="Terminar sessão">Sair</button>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Navegação principal">
+      <button class="tab-btn active" data-tab="dashboard" role="tab" aria-selected="true" aria-controls="tab-dashboard" id="tab-btn-dashboard">Dashboard</button>
+      <button class="tab-btn" data-tab="gestao" role="tab" aria-selected="false" aria-controls="tab-gestao" id="tab-btn-gestao">Gestão & PDV</button>
+      <button class="tab-btn" data-tab="stock" role="tab" aria-selected="false" aria-controls="tab-stock" id="tab-btn-stock">Stock</button>
+      <button class="tab-btn" data-tab="lotes" role="tab" aria-selected="false" aria-controls="tab-lotes" id="tab-btn-lotes">Lotes</button>
+      <button class="tab-btn" data-tab="inventarios" role="tab" aria-selected="false" aria-controls="tab-inventarios" id="tab-btn-inventarios">Inventários</button>
+      <button class="tab-btn" data-tab="alertas" role="tab" aria-selected="false" aria-controls="tab-alertas" id="tab-btn-alertas">Alertas</button>
+      <button class="tab-btn" data-tab="rastreabilidade" role="tab" aria-selected="false" aria-controls="tab-rastreabilidade" id="tab-btn-rastreabilidade">Rastreabilidade</button>
+      <button class="tab-btn" data-tab="encomendas" role="tab" aria-selected="false" aria-controls="tab-encomendas" id="tab-btn-encomendas">Encomendas</button>
+      <button class="tab-btn" data-tab="usuarios" role="tab" aria-selected="false" aria-controls="tab-usuarios" id="tab-btn-usuarios">Usuários</button>
+  <button class="tab-btn" data-tab="exames" role="tab" aria-selected="false" aria-controls="tab-exames" id="tab-btn-exames">Exames</button>
+  <button class="tab-btn" data-tab="fornecedores" role="tab" aria-selected="false" aria-controls="tab-fornecedores" id="tab-btn-fornecedores">Fornecedores</button>
+  <button class="tab-btn" data-tab="clientes" role="tab" aria-selected="false" aria-controls="tab-clientes" id="tab-btn-clientes">Clientes</button>
+    </nav>
+    <div class="header-actions">
+      <button class="theme-btn" id="themeToggle" aria-label="Alternar tema" aria-pressed="false">☾</button>
+      <div class="user-info" id="userInfo">
+        <div class="user-avatar" id="userAvatar" aria-hidden="true">DR</div>
+        <div>
+          <div class="user-name" id="userName"></div>
+          <div class="user-role" id="userRole" style="font-size:0.7rem;color:var(--muted);"></div>
+        </div>
+        <button class="logout-btn" id="logoutBtn" aria-label="Terminar sessão">Sair</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="container" id="main">
+    <!-- ABA 0: DASHBOARD -->
+    <section class="tab-panel active" id="tab-dashboard" role="tabpanel" aria-labelledby="tab-btn-dashboard">
+      <div class="kpi-grid" id="kpiGrid"></div>
+      <div class="chart-grid">
+        <div class="card chart-card">
+          <h2>Vendas Últimos 30 Dias</h2>
+          <canvas id="chartVendas" height="200" aria-label="Gráfico de vendas dos últimos 30 dias"></canvas>
+        </div>
+        <div class="card chart-card">
+          <h2>Top 5 Produtos</h2>
+          <canvas id="chartTopProdutos" height="200" aria-label="Gráfico dos 5 produtos mais vendidos"></canvas>
+        </div>
+        <div class="card chart-card">
+          <h2>Encomendas por Status</h2>
+          <canvas id="chartEncomendasStatus" height="200" aria-label="Gráfico de encomendas por status"></canvas>
+        </div>
+        <div class="card chart-card">
+          <h2>Stock por Categoria</h2>
+          <canvas id="chartStockCategoria" height="200" aria-label="Gráfico de stock por categoria"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 1: GESTÃO & PDV -->
+    <section class="tab-panel hidden" id="tab-gestao" role="tabpanel" aria-labelledby="tab-btn-gestao">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Novo Produto</h2>
+          <form id="produtoForm" onsubmit="criarProduto(event)">
+            <div class="form-row">
+              <div><label>Nome</label><input name="nome" placeholder="Paracetamol 500mg" required maxlength="150" /></div>
+              <div><label>Preço (MT)</label><input name="preco" type="number" step="0.01" min="0.01" required /></div>
+            </div>
+            <div class="form-row">
+              <div><label>Estoque Inicial</label><input name="estoque" type="number" min="0" value="0" required /></div>
+              <div><label>Categoria</label><select name="categoria_id" id="pCategoria"><option value="">Sem categoria</option></select></div>
+            </div>
+            <div><label>Localização (opcional)</label><input name="localizacao" placeholder="Ex.: A1-P2" maxlength="100" /></div>
+            <div><label>Código de Barras (opcional)</label><input name="codigo" placeholder="Ex.: 7891000100001" maxlength="64" /></div>
+            <button class="btn btn-primary" type="submit" style="width:100%;margin-top:16px;">Cadastrar Produto</button>
+          </form>
+          <div id="msg-produto" class="msg"></div>
+        </div>
+
+        <div class="card">
+          <h2>Venda no Balcão (PDV)</h2>
+          <form id="vendaForm" onsubmit="registrarVenda(event)">
+            <label>Cliente</label>
+            <input name="cliente_nome" value="Consumidor Final" />
+            <label>Forma de Pagamento</label>
+            <select name="forma_pagamento">
+              <option value="Numerário">Numerário</option>
+              <option value="Cartão">Cartão / POS</option>
+              <option value="M-Pesa">M-Pesa / Transferência</option>
+            </select>
+            <label>Produto</label>
+            <select id="venda-produto" name="produto_id" required><option value="">Selecione...</option></select>
+            <label>Quantidade</label>
+            <input name="quantidade" type="number" min="1" value="1" required />
+            <button class="btn btn-primary" type="submit" style="width:100%;margin-top:12px;">Finalizar Venda</button>
+          </form>
+          <div id="msg-venda" class="msg"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:20px;">
+        <h2>Catálogo de Produtos</h2>
+        <div class="toolbar">
+          <div class="search-box" style="position:relative;flex:1;max-width:300px;">
+            <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none;">🔍</span>
+            <input type="text" id="prodSearch" class="search-input" placeholder="Pesquisar produto..." style="padding-left:40px;" />
+          </div>
+          <select id="prodFilterCat" style="width:auto;min-width:200px;"><option value="">Todas as categorias</option></select>
+          <button class="btn btn-secondary btn-sm" id="prodClearFilters" type="button">Limpar</button>
+          <button class="btn btn-secondary btn-sm" id="exportProdutosCsv" type="button">Exportar CSV</button>
+          <button class="btn btn-secondary btn-sm" id="exportProdutosPdf" type="button">Exportar PDF</button>
+        </div>
+        <table>
+          <thead><tr><th>Produto</th><th>Categoria</th><th>Preço</th><th>Stock</th><th>Ações</th></tr></thead>
+          <tbody id="tabela-produtos"></tbody>
+        </table>
+        <div class="toolbar" style="margin-top:12px;">
+          <span class="info" id="prodInfo"></span>
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button class="btn btn-secondary btn-sm" id="prodPrev">Anterior</button>
+            <button class="btn btn-secondary btn-sm" id="prodNext">Seguinte</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 2: STOCK -->
+    <section class="tab-panel hidden" id="tab-stock" role="tabpanel" aria-labelledby="tab-btn-stock">
+      <div class="card">
+        <h2>Ajuste de Stock</h2>
+        <form id="stockForm" onsubmit="ajustarStock(event)">
+          <div class="form-row">
+            <div><label>Produto</label><select id="stock-produto" name="produto_id" required><option value="">Selecione...</option></select></div>
+            <div><label>Novo Estoque</label><input name="estoque" type="number" min="0" required /></div>
+          </div>
+          <button class="btn btn-primary" type="submit" style="margin-top:16px;">Atualizar Stock</button>
+        </form>
+        <div id="msg-stock" class="msg"></div>
+      </div>
+
+      <div class="card" style="margin-top:20px;">
+        <h2>Stock Atual (FEFO Simulado)</h2>
+        <div class="toolbar">
+          <div class="search-box" style="position:relative;flex:1;max-width:300px;">
+            <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none;">🔍</span>
+            <input type="text" id="stockSearch" class="search-input" placeholder="Filtrar por nome..." style="padding-left:40px;" />
+          </div>
+          <select id="stockFilter" style="width:auto;min-width:180px;">
+            <option value="">Todos</option>
+            <option value="out">Esgotados</option>
+            <option value="low">Stock baixo (≤5)</option>
+          </select>
+          <button class="btn btn-secondary btn-sm" id="exportStockCsv" type="button">Exportar CSV</button>
+          <button class="btn btn-secondary btn-sm" id="exportStockPdf" type="button">Exportar PDF</button>
+        </div>
+        <table>
+          <thead><tr><th>Produto</th><th>Categoria</th><th>Lote (FEFO)</th><th>Validade</th><th>Stock</th><th>Ação</th></tr></thead>
+          <tbody id="tabela-stock"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ABA 3: LOTES -->
+    <section class="tab-panel hidden" id="tab-lotes" role="tabpanel" aria-labelledby="tab-btn-lotes">
+      <div class="card">
+        <h2>Gestão de Lotes / Validades</h2>
+        <div class="toolbar" style="margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+          <select id="loteProduto" style="width:auto;min-width:200px;"><option value="">Todos os produtos</option></select>
+          <select id="loteFilter" style="width:auto;min-width:160px;">
+            <option value="">Todos</option>
+            <option value="com_stock">Com stock</option>
+            <option value="validade_proxima">Validade ≤ 30 dias</option>
+            <option value="vencidos">Vencidos</option>
+          </select>
+          <button class="btn btn-secondary btn-sm" onclick="carregarLotes()">Atualizar</button>
+          <span style="flex:1;"></span>
+          <button class="btn btn-primary btn-sm" onclick="abrirModalLote()">Novo Lote</button>
+          <button class="btn btn-secondary btn-sm" id="exportLotesCsv" type="button">Exportar CSV</button>
+          <button class="btn btn-secondary btn-sm" id="exportLotesPdf" type="button">Exportar PDF</button>
+        </div>
+        <table>
+          <thead><tr><th>Produto</th><th>Código Lote</th><th>Quantidade</th><th>Validade</th><th>Preço Custo</th><th>Fornecedor</th><th>Ações</th></tr></thead>
+          <tbody id="tabela-lotes"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ABA 4: INVENTÁRIOS -->
+    <section class="tab-panel hidden" id="tab-inventarios" role="tabpanel" aria-labelledby="tab-btn-inventarios">
+      <div class="card">
+        <h2>Inventário Cego</h2>
+        <div class="toolbar" style="margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+          <select id="invStatus" style="width:auto;min-width:160px;">
+            <option value="">Todos os status</option>
+            <option value="em_andamento">Em Andamento</option>
+            <option value="concluido">Concluído</option>
+            <option value="conciliado">Conciliado</option>
+          </select>
+          <button class="btn btn-secondary btn-sm" onclick="carregarInventarios()">Atualizar</button>
+          <span style="flex:1;"></span>
+          <button class="btn btn-primary btn-sm" onclick="abrirModalInventario()">Novo Inventário</button>
+          <button class="btn btn-secondary btn-sm" id="exportInventariosCsv" type="button">Exportar CSV</button>
+          <button class="btn btn-secondary btn-sm" id="exportInventariosPdf" type="button">Exportar PDF</button>
+        </div>
+        <table>
+          <thead><tr><th>#</th><th>Nome</th><th>Status</th><th>Utilizador</th><th>Criado em</th><th>Concluído em</th><th>Ações</th></tr></thead>
+          <tbody id="tabela-inventarios"></tbody>
+        </table>
+      </div>
+      
+      <!-- Detalhes do Inventário (modal-like inline) -->
+      <div id="invDetalhe" class="hidden" style="margin-top:20px;">
+        <div class="card">
+          <h2>Detalhes do Inventário: <span id="invDetalheNome"></span></h2>
+          <div class="toolbar" style="margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+            <button class="btn btn-secondary btn-sm" onclick="carregarInventarioDetalhe()">Atualizar Itens</button>
+            <span style="flex:1;"></span>
+            <button class="btn btn-primary btn-sm" onclick="abrirModalInvItem()">Adicionar Item</button>
+            <button class="btn btn-secondary btn-sm" id="exportInvItensCsv" type="button">Exportar Itens CSV</button>
+            <button class="btn btn-secondary btn-sm" id="exportInvItensPdf" type="button">Exportar Itens PDF</button>
+          </div>
+          <div id="invStatusBadge" style="margin-bottom:12px;"></div>
+          <table>
+            <thead><tr><th>Produto</th><th>Lote</th><th>Sistema</th><th>Contado</th><th>Diferença</th><th>Valor Dif.</th><th>Obs.</th><th>Ações</th></tr></thead>
+            <tbody id="tabela-inv-itens"></tbody>
+          </table>
+          <div class="toolbar" style="margin-top:16px;flex-wrap:wrap;gap:10px;">
+            <span style="flex:1;"></span>
+            <button class="btn btn-primary btn-sm" id="btnConcluirInv" onclick="concluirInventario()">Concluir Inventário</button>
+            <button class="btn btn-info btn-sm" id="btnVerConciliacao" onclick="verConciliacao()">Ver Conciliação</button>
+            <button class="btn btn-success btn-sm" id="btnAplicarConciliacao" onclick="aplicarConciliacao()" style="display:none;">Aplicar Conciliação</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 5: ALERTAS -->
+    <section class="tab-panel hidden" id="tab-alertas" role="tabpanel" aria-labelledby="tab-btn-alertas">
+      <div class="card">
+        <h2>Central de Alertas</h2>
+        <div class="toolbar" style="margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+          <select id="alertaTipo" style="width:auto;min-width:160px;">
+            <option value="">Todos os tipos</option>
+            <option value="ruptura">Ruptura</option>
+            <option value="stock_baixo">Stock Baixo</option>
+            <option value="validade_proxima">Validade Próxima</option>
+            <option value="pedido_pendente">Pedido Pendente</option>
+          </select>
+          <select id="alertaLido" style="width:auto;min-width:160px;">
+            <option value="">Todos</option>
+            <option value="false">Não lidos</option>
+            <option value="true">Lidos</option>
+          </select>
+          <button class="btn btn-secondary btn-sm" onclick="carregarAlertasAPI()">Atualizar</button>
+          <span style="flex:1;"></span>
+          <button class="btn btn-primary btn-sm" onclick="marcarTodosLidos()">Marcar todos como lidos</button>
+          <button class="btn btn-secondary btn-sm" id="exportAlertasCsv" type="button">Exportar CSV</button>
+          <button class="btn btn-secondary btn-sm" id="exportAlertasPdf" type="button">Exportar PDF</button>
+        </div>
+        <table>
+          <thead><tr><th>Tipo</th><th>Produto / Encomenda</th><th>Mensagem</th><th>Data</th><th>Ação</th></tr></thead>
+          <tbody id="tabela-alertas"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ABA 4: RASTREABILIDADE -->
+    <section class="tab-panel hidden" id="tab-rastreabilidade" role="tabpanel" aria-labelledby="tab-btn-rastreabilidade">
+      <div class="card">
+        <h2>Rastreabilidade de Movimentos</h2>
+        <div class="toolbar" style="flex-wrap:wrap;gap:10px;">
+          <div class="search-box" style="position:relative;flex:1;max-width:300px;">
+            <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none;">🔍</span>
+            <input type="text" id="rastSearch" class="search-input" placeholder="Filtrar por produto..." style="padding-left:40px;" />
+          </div>
+          <select id="rastTipo" style="width:auto;min-width:160px;">
+            <option value="">Todos os tipos</option>
+            <option value="entrada">Entrada</option>
+            <option value="saida_venda">Saída Venda</option>
+            <option value="saida_encomenda">Saída Encomenda</option>
+            <option value="ajuste">Ajuste</option>
+            <option value="transferencia">Transferência</option>
+            <option value="perda">Perda</option>
+            <option value="devolucao">Devolução</option>
+          </select>
+          <select id="rastEncomenda" style="width:auto;min-width:160px;">
+            <option value="">Todas encomendas</option>
+          </select>
+          <button class="btn btn-secondary btn-sm" id="exportRastCsv" type="button">Exportar CSV</button>
+          <button class="btn btn-secondary btn-sm" id="exportRastPdf" type="button">Exportar PDF</button>
+        </div>
+        <table>
+          <thead><tr><th>Data</th><th>Produto</th><th>Tipo</th><th>Qtd</th><th>Stock Ant.</th><th>Stock Novo</th><th>Lote</th><th>Validade</th><th>Encomenda</th><th>Obs.</th></tr></thead>
+          <tbody id="tabela-rastreabilidade"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ABA 5: ENCOMENDAS -->
+    <section class="tab-panel hidden" id="tab-encomendas" role="tabpanel" aria-labelledby="tab-btn-encomendas">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Nova Encomenda (Cliente / Balcão)</h2>
+          <form id="encomendaForm" onsubmit="criarEncomenda(event)">
+            <label>Cliente</label>
+            <input name="cliente_nome" placeholder="Nome completo" required />
+            <div class="form-row">
+              <div><label>Contacto</label><input name="contacto" placeholder="+258 84 000 0000" /></div>
+              <div><label>Modalidade</label>
+                <select name="modalidade">
+                  <option value="ENTREGA">Entrega ao Domicílio</option>
+                  <option value="LEVANTAMENTO">Levantamento na Farmácia</option>
+                  <option value="BALCAO">Venda no Balcão</option>
+                </select></div>
+            </div>
+            <label>Endereço / Observações</label>
+            <textarea name="endereco_entrega" rows="2" placeholder="Endereço de entrega ou observações..."></textarea>
+            <label>Produto</label>
+            <select id="enc-produto" name="produto_id" required><option value="">Selecione...</option></select>
+            <label>Quantidade</label>
+            <input name="quantidade" type="number" min="1" value="1" required />
+            <label>Prescrição (opcional)</label>
+            <input name="prescricao" placeholder="Texto da receita médica..." />
+            <button class="btn btn-primary" type="submit" style="width:100%;margin-top:12px;">Criar Encomenda</button>
+          </form>
+          <div id="msg-enc" class="msg"></div>
+        </div>
+
+        <div class="card">
+          <h2>Encomendas Recentes</h2>
+          <div class="toolbar" style="margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+            <span style="flex:1;"></span>
+            <button class="btn btn-secondary btn-sm" id="exportEncomendasCsv" type="button">Exportar CSV</button>
+            <button class="btn btn-secondary btn-sm" id="exportEncomendasPdf" type="button">Exportar PDF</button>
+          </div>
+          <table>
+            <thead><tr><th>#</th><th>Cliente</th><th>Modalidade</th><th>Total</th><th>Estado</th><th>Ações</th></tr></thead>
+            <tbody id="tabela-encomendas"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA: EXAMES -->
+    <section class="tab-panel hidden" id="tab-exames" role="tabpanel" aria-labelledby="tab-btn-exames">
+      <div class="card">
+        <h2>Exames Rápidos</h2>
+        <form id="examesForm" onsubmit="salvarExame(event)">
+          <div class="form-row">
+            <div><label>Tensão Arterial (mmHg)</label><input name="ta" placeholder="120/80" /></div>
+            <div><label>Glicose (mg/dL)</label><input name="glicose" type="number" step="0.1" /></div>
+          </div>
+          <div class="form-row">
+            <div><label>TDR Malária</label>
+              <select name="tdr_malaria">
+                <option value="">Selecione...</option>
+                <option value="positivo">Positivo</option>
+                <option value="negativo">Negativo</option>
+              </select>
+            </div>
+            <div><label>Paciente</label><input name="paciente" placeholder="Nome do paciente" /></div>
+          </div>
+          <button class="btn btn-primary" type="submit" style="width:100%;margin-top:16px;">Registar Exame</button>
+        </form>
+        <div id="msg-exames" class="msg"></div>
+        <div class="card" style="margin-top:20px;">
+          <h2>Resultados</h2>
+          <button class="btn btn-secondary btn-sm" onclick="carregarExames()">Atualizar</button>
+          <button class="btn btn-secondary btn-sm" onclick="imprimirExames()">Imprimir</button>
+          <table>
+            <thead><tr><th>#</th><th>Paciente</th><th>TA</th><th>Glicose</th><th>TDR Malária</th><th>Data</th></tr></thead>
+            <tbody id="tabela-exames"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA: FORNECEDORES -->
+    <section class="tab-panel hidden" id="tab-fornecedores" role="tabpanel" aria-labelledby="tab-btn-fornecedores">
+      <div class="card">
+        <h2>Fornecedores</h2>
+        <form onsubmit="criarFornecedor(event)">
+          <label>Nome</label><input name="nome" required />
+          <label>Contacto</label><input name="contacto" />
+          <label>Endereço</label><input name="endereco" />
+          <button class="btn btn-primary" type="submit" style="width:100%;margin-top:12px;">Adicionar</button>
+        </form>
+        <div id="msg-forn" class="msg"></div>
+        <button class="btn btn-secondary btn-sm" onclick="carregarFornecedores()" style="margin-top:10px;">Atualizar</button>
+        <table>
+          <thead><tr><th>#</th><th>Nome</th><th>Contacto</th><th>Endereço</th></tr></thead>
+          <tbody id="tabela-fornecedores"></tbody>
+        </table>
+      </div>
+    </section>
+    <!-- ABA: CLIENTES -->
+    <section class="tab-panel hidden" id="tab-clientes" role="tabpanel" aria-labelledby="tab-btn-clientes">
+      <div class="card">
+        <h2>Clientes</h2>
+        <form onsubmit="criarCliente(event)">
+          <label>Nome</label><input name="nome" required />
+          <label>Contacto</label><input name="contacto" />
+          <label>Endereço</label><input name="endereco" />
+          <button class="btn btn-primary" type="submit" style="width:100%;margin-top:12px;">Adicionar</button>
+        </form>
+        <div id="msg-cli" class="msg"></div>
+        <button class="btn btn-secondary btn-sm" onclick="carregarClientes()" style="margin-top:10px;">Atualizar</button>
+        <table>
+          <thead><tr><th>#</th><th>Nome</th><th>Contacto</th><th>Endereço</th></tr></thead>
+          <tbody id="tabela-clientes"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="tab-panel hidden" id="tab-usuarios" role="tabpanel" aria-labelledby="tab-btn-usuarios">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Todos os Utilizadores</h2>
+          <div class="toolbar" style="margin-bottom:12px;">
+            <button class="btn btn-primary btn-sm" onclick="openUserModal()">+ Novo Utilizador</button>
+          </div>
+          <table>
+            <thead><tr><th>Nome</th><th>Username</th><th>Email</th><th>Role</th><th>Ações</th></tr></thead>
+            <tbody id="tabela-usuarios"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Modal Usuário -->
+    <div class="modal hidden" id="userModal" role="dialog" aria-modal="true" aria-label="Cadastro de Utilizador">
+      <div class="modal-backdrop" onclick="closeUserModal()"></div>
+      <div class="modal-panel">
+        <div class="modal-header">
+          <h3 id="userModalTitle">Novo Utilizador</h3>
+          <button class="btn-close" onclick="closeUserModal()" aria-label="Fechar">×</button>
+        </div>
+        <form id="userForm" onsubmit="salvarUsuario(event)">
+          <input type="hidden" id="userId" />
+          <label>Nome Completo</label>
+          <input name="nome" placeholder="Nome completo" required />
+          <label>Username</label>
+          <input name="username" placeholder="nome de usuário" required />
+          <label>Email</label>
+          <input name="email" type="email" placeholder="email@exemplo.com" />
+          <label>Senha</label>
+          <input name="password" type="password" placeholder="senha (deixe vazio para não alterar)" />
+          <label>Role</label>
+          <select name="role">
+            <option value="admin">Administrador</option>
+            <option value="director_tecnico">Diretor Técnico</option>
+            <option value="vendedor">Vendedor</option>
+          </select>
+          <div class="toolbar" style="margin-top:16px;gap:8px;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="closeUserModal()">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm">Salvar</button>
+          </div>
+          <div id="msg-user" class="msg" style="margin-top:10px;"></div>
+        </form>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    "use strict";
+    const $ = (s) => document.querySelector(s);
+    const $$ = (s) => document.querySelectorAll(s);
+
+    let produtos = [], categorias = [], encomendas = [], currentUser = null, usuarios = [];
+    let lotes_cache = [];
+    let searchTerm = "", filterCat = "", prodPage = 1, PROD_PAGE_SIZE = 8;
+
+    function h(tag, attrs, ...kids) {
+      const n = document.createElement(tag);
+      if (attrs) {
+        for (const k in attrs) {
+          const v = attrs[k];
+          if (v == null) continue;
+          if (k === "class") n.className = v;
+          else if (k === "text") n.textContent = v;
+          else if (k === "dataset") Object.assign(n.dataset, v);
+          else if (k.startsWith("on") && typeof v === "function") n.addEventListener(k.slice(2).toLowerCase(), v);
+          else if (v === true) n.setAttribute(k, "");
+          else n.setAttribute(k, v);
+        }
+      }
+      for (const kid of kids.flat()) {
+        if (kid == null) continue;
+        n.appendChild(typeof kid === "string" ? document.createTextNode(kid) : kid);
+      }
+      return n;
+    }
+
+    function fmt(n) { return Number(n || 0).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " MT"; }
+    function catName(id) { const c = categorias.find(x => x.id === id); return c ? c.nome : "—"; }
+    function estoqueClass(q) { return q <= 0 ? "b-err" : (q <= 5 ? "b-warn" : "b-ok"); }
+    function estoqueLabel(q) { return q <= 0 ? "Esgotado" : (q <= 5 ? "Baixo" : "OK"); }
+    function toast(m, err) { const t = $("#toast") || document.body.appendChild(h("div", { id: "toast", style: "position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(140%);padding:12px 20px;border-radius:8px;font-weight:600;z-index:1000;transition:transform .3s;background:var(--text);color:#fff" })); t.textContent = m; t.style.background = err ? "var(--danger)" : "var(--text)"; t.className = "show"; clearTimeout(t._t); t._t = setTimeout(() => t.className = "", 3000); }
+    function showMsg(el, msg, ok) { el.textContent = msg; el.className = "msg " + (ok ? "success" : "error"); }
+
+    async function api(url, opts = {}) {
+      const headers = { "Content-Type": "application/json" };
+      const r = await fetch(url, { credentials: "include", headers, ...opts });
+      if (r.status === 204) return null;
+      let body = null; const txt = await r.text(); if (txt) { try { body = JSON.parse(txt); } catch { body = txt; } }
+      if (!r.ok) { const err = new Error((body && body.detail) || ("Erro " + r.status)); err.status = r.status; throw err; }
+      return body;
+    }
+
+    async function tryRefresh() {
+      try {
+        const r = await fetch("/api/refresh", { method: "POST", credentials: "include" });
+        if (!r.ok) return false;
+        const j = await r.json();
+        if (j.nome) { currentUser = { nome: j.nome, username: j.username, role: j.role }; applyRole(); }
+        return true;
+      } catch { return false; }
+    }
+
+    async function authApi(url, opts = {}) {
+      try { return await api(url, opts); }
+      catch (e) {
+        if (e.status === 401) { if (await tryRefresh()) return await api(url, opts); logout(); throw new Error("Sessão expirada. Entre novamente."); }
+        throw e;
+      }
+    }
+
+    function applyRole() {
+      const logged = !!currentUser;
+      $("#userInfo").style.display = logged ? "flex" : "none";
+      $("#logoutBtn").style.display = logged ? "inline-flex" : "none";
+      $("#loginOverlay").classList.toggle("show", !logged);
+      if (logged) {
+        const parts = (currentUser.nome || "").trim().split(/\s+/);
+        const initials = parts.length >= 2 ? (parts[0][0] + parts[parts.length-1][0]).toUpperCase() : (parts[0]||"").slice(0,2).toUpperCase();
+        $("#userAvatar").textContent = initials;
+        $("#userName").textContent = parts.length >= 2 ? parts[0] + " " + parts[parts.length-1] : (parts[0]||"");
+        $("#userRole").textContent = currentUser.role === "admin" ? "Administrador" : "Director Técnico";
+      }
+    }
+
+    function showLogin() { $("#loginOverlay").classList.add("show"); setTimeout(() => $("#lUser").focus(), 50); }
+    function hideLogin() { $("#loginOverlay").classList.remove("show"); }
+
+    function logout() {
+      fetch("/api/logout", { method: "POST", credentials: "include" }).catch(() => {});
+      currentUser = null; applyRole(); showLogin();
+    }
+
+    function switchTab(name, btn) {
+      $$(".tab-panel").forEach(p => p.classList.add("hidden"));
+      $$(".tab-btn").forEach(b => {
+        b.classList.remove("active");
+        b.setAttribute("aria-selected", "false");
+      });
+      const panel = $("#tab-" + name);
+      if (panel) { panel.classList.remove("hidden"); }
+      if (btn) {
+        btn.classList.add("active");
+        btn.setAttribute("aria-selected", "true");
+      }
+      // Manage theme toggle aria-pressed
+      const themeToggle = $("#themeToggle");
+      if (themeToggle) {
+        const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+        themeToggle.setAttribute("aria-pressed", isDark.toString());
+      }
+      if (name === "dashboard") { renderDashboard(); }
+      if (name === "gestao") { populateProdutoSelects(); renderProdutosTable(); }
+      if (name === "stock") { renderStockTable(); }
+      if (name === "lotes") { carregarLotes(); }
+      if (name === "inventarios") { carregarInventarios(); }
+      if (name === "alertas") { carregarAlertasAPI(); }
+      if (name === "rastreabilidade") { carregarRastreabilidade(); }
+      if (name === "encomendas") { populateEncomendaSelects(); renderEncomendasTable(); }
+      async function carregarFornecedores() {
+      try {
+        const list = await authApi("/api/fornecedores");
+        const tbody = $("#tabela-fornecedores"); tbody.innerHTML = "";
+        for (const f of list) {
+          tbody.appendChild(h("tr", {},
+            h("td", { text: "#" + f.id }),
+            h("td", { text: f.nome }),
+            h("td", { text: f.contacto || "—" }),
+            h("td", { text: f.endereco || "—" })
+          ));
+        }
+      } catch (e) { toast(e.message, true); }
+    }
+    async function criarFornecedor(e) {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      try {
+        await authApi("/api/fornecedores", { method: "POST", body: JSON.stringify({
+          nome: f.get("nome"), contacto: f.get("contacto") || null, endereco: f.get("endereco") || null
+        }) });
+        showMsg($("#msg-forn"), "Fornecedor adicionado!", true);
+        e.target.reset(); carregarFornecedores();
+      } catch (err) { showMsg($("#msg-forn"), err.message, false); }
+    }
+    async function carregarClientes() {
+      try {
+        const list = await authApi("/api/clientes");
+        const tbody = $("#tabela-clientes"); tbody.innerHTML = "";
+        for (const c of list) {
+          tbody.appendChild(h("tr", {},
+            h("td", { text: "#" + c.id }),
+            h("td", { text: c.nome }),
+            h("td", { text: c.contacto || "—" }),
+            h("td", { text: c.endereco || "—" })
+          ));
+        }
+      } catch (e) { toast(e.message, true); }
+    }
+    async function criarCliente(e) {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      try {
+        await authApi("/api/clientes", { method: "POST", body: JSON.stringify({
+          nome: f.get("nome"), contacto: f.get("contacto") || null, endereco: f.get("endereco") || null
+        }) });
+        showMsg($("#msg-cli"), "Cliente adicionado!", true);
+        e.target.reset(); carregarClientes();
+      } catch (err) { showMsg($("#msg-cli"), err.message, false); }
+    }
+    if (name === "fornecedores") { carregarFornecedores(); }
+    if (name === "clientes") { carregarClientes(); }
+    if (name === "exames") { carregarExames(); }
+    }
+    async function carregarExames() {
+      try {
+        const list = await authApi("/api/exames");
+        const tbody = $("#tabela-exames"); tbody.innerHTML = "";
+        for (const e of list) {
+          const tr = h("tr", {},
+            h("td", { text: "#" + e.id }),
+            h("td", { text: e.paciente || "—" }),
+            h("td", { text: e.tensao_arterial || "—" }),
+            h("td", { text: e.glicose != null ? e.glicose : "—" }),
+            h("td", { text: e.tdr_malaria || "—" }),
+            h("td", { text: new Date(e.criado_em).toLocaleString() })
+          );
+          tbody.appendChild(tr);
+        }
+      } catch (err) { toast(err.message, true); }
+    }
+    function imprimirExames() {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF();
+      doc.text("Resultados de Exames", 14, 16);
+      const rows = [...$("#tabela-exames").querySelectorAll("tr")].map(tr => [...tr.querySelectorAll("td")].map(td => td.textContent));
+      doc.autoTable({ head: [["#", "Paciente", "TA", "Glicose", "TDR", "Data"]], body: rows, startY: 22 });
+      doc.save("exames.pdf");
+    }
+    async function salvarExame(event) {
+      event.preventDefault();
+      const f = new FormData(event.target);
+      try {
+        await authApi("/api/exames", { method: "POST", body: JSON.stringify({
+          paciente: f.get("paciente") || null,
+          tensao_arterial: f.get("ta") || null,
+          glicose: f.get("glicose") ? parseFloat(f.get("glicose")) : null,
+          tdr_malaria: f.get("tdr_malaria") || null
+        }) });
+        showMsg($("#msg-exames"), "Exame registado!", true);
+        event.target.reset();
+      } catch (err) { showMsg($("#msg-exames"), err.message, false); }
+    }
+    async function carregarUsuarios() {
+      try {
+        usuarios = await authApi("/api/users?limit=200");
+        renderUsuarios(usuarios);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    function renderUsuarios(list) {
+      const tbody = $("#tabela-usuarios");
+      tbody.innerHTML = "";
+      for (const u of list) {
+        const tr = h("tr", {},
+          h("td", null, h("span", { style: "font-weight:600" }, u.nome || "—")),
+          h("td", null, u.username),
+          h("td", null, u.email || "—"),
+          h("td", null, h("span", { class: "badge", style: "background:var(--border);color:var(--text)" }, u.role)),
+          h("td", {},
+            h("button", { class: "btn btn-secondary btn-sm", onclick: "editarUsuario(" + u.id + ")", title: "Editar" }, "Editar"),
+            u.id !== 1 ? h("button", { class: "btn btn-danger btn-sm", style: "margin-left:4px", onclick: "excluirUsuario(" + u.id + ", '" + (u.username||"").replace(/'/g, "\\'") + "')", title: "Excluir" }, "Excluir") : ""
+          )
+        );
+        tbody.appendChild(tr);
+      }
+    }
+
+    function openUserModal(u) {
+      const form = $("#userForm");
+      form.reset();
+      $("#userId").value = "";
+      $("#userModalTitle").textContent = u ? "Editar Utilizador" : "Novo Utilizador";
+      const pwInput = form.querySelector("[name=password]");
+      pwInput.required = !u;
+      if (u) {
+        $("#userId").value = u.id;
+        form.querySelector("[name=nome]").value = u.nome || "";
+        form.querySelector("[name=username]").value = u.username || "";
+        form.querySelector("[name=email]").value = u.email || "";
+        pwInput.value = "";
+        form.querySelector("[name=role]").value = u.role || "admin";
+      }
+      $("#userModal").classList.remove("hidden");
+      $("#msg-user").textContent = "";
+    }
+
+    function closeUserModal() {
+      $("#userModal").classList.add("hidden");
+      $("#msg-user").textContent = "";
+    }
+
+    async function salvarUsuario(event) {
+      event.preventDefault();
+      const form = $("#userForm");
+      const id = $("#userId").value;
+      const data = {
+        nome: form.querySelector("[name=nome]").value,
+        username: form.querySelector("[name=username]").value,
+        email: form.querySelector("[name=email]").value || null,
+        role: form.querySelector("[name=role]").value,
+      };
+      const pw = form.querySelector("[name=password]").value;
+      if (pw) data.password = pw;
+      try {
+        if (id) {
+          await authApi("/api/users/" + id, { method: "PUT", body: JSON.stringify(data) });
+        } else {
+          await authApi("/api/users", { method: "POST", body: JSON.stringify(data) });
+        }
+        closeUserModal();
+        carregarUsuarios();
+        toast(id ? "Utilizador atualizado." : "Utilizador criado.");
+      } catch (e) { showMsg($("#msg-user"), e.message, false); }
+    }
+
+    async function excluirUsuario(id, username) {
+      if (!confirm("Tem a certeza que deseja excluir o utilizador \"" + username + "\"? Esta ação não pode ser desfeita.")) return;
+      try {
+        await authApi("/api/users/" + id, { method: "DELETE" });
+        carregarUsuarios();
+        toast("Utilizador excluído.");
+      } catch (e) { toast(e.message, true); }
+    }
+
+    function editarUsuario(id) {
+      const u = usuarios.find(x => x.id === id);
+      if (u) openUserModal(u);
+    }
+
+    async function carregarTudo() {
+      try {
+        [produtos, categorias, encomendas] = await Promise.all([
+          authApi("/api/produtos?limit=1000"),
+          authApi("/api/categorias"),
+          authApi("/api/encomendas?limit=200")
+        ]);
+        populateCategoriaSelects();
+        populateProdutoSelects();
+        renderProdutosTable();
+        renderStockTable();
+        renderEncomendasTable();
+      } catch (e) { toast(e.message, true); }
+    }
+
+    function populateCategoriaSelects() {
+      const opts = categorias.map(c => h("option", { value: c.id, text: c.nome }));
+      [$("#pCategoria"), $("#enc-produto"), $("#venda-produto"), $("#stock-produto"), $("#prodFilterCat")].forEach(sel => {
+        if (!sel) return;
+        const cur = sel.value; sel.innerHTML = "";
+        if (sel.id === "prodFilterCat") sel.appendChild(h("option", { value: "", text: "Todas as categorias" }));
+        else sel.appendChild(h("option", { value: "", text: "Selecione..." }));
+        opts.forEach(o => sel.appendChild(o.cloneNode(true)));
+        if (cur) sel.value = cur;
+      });
+    }
+
+    function populateProdutoSelects() {
+      const opts = produtos.map(p => h("option", { value: p.id, text: `${p.nome} (Stock: ${p.estoque})` }));
+      [$("#venda-produto"), $("#enc-produto"), $("#stock-produto")].forEach(sel => {
+        if (!sel) return;
+        const cur = sel.value; sel.innerHTML = "<option value=''>Selecione...</option>";
+        opts.forEach(o => sel.appendChild(o.cloneNode(true)));
+        if (cur) sel.value = cur;
+      });
+      // Populate lote produto filter
+      const loteSel = $("#loteProduto");
+      if (loteSel) {
+        const cur = loteSel.value;
+        loteSel.innerHTML = "<option value=''>Todos os produtos</option>";
+        produtos.forEach(p => loteSel.appendChild(h("option", { value: p.id, text: p.nome })));
+        if (cur) loteSel.value = cur;
+      }
+    }
+
+    function populateEncomendaSelects() {
+      populateProdutoSelects();
+      const sel = $("#rastEncomenda");
+      if (sel) {
+        const cur = sel.value;
+        sel.innerHTML = '<option value="">Todas encomendas</option>';
+        for (const e of encomendas) {
+          sel.appendChild(h("option", { value: e.id, text: `#${e.id} - ${e.cliente_nome}` }));
+        }
+        if (cur) sel.value = cur;
+      }
+    }
+
+    async function criarProduto(e) {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      try {
+        const created = await authApi("/api/produtos", { method: "POST", body: JSON.stringify({
+          nome: f.get("nome"), preco: parseFloat(f.get("preco")), estoque: parseInt(f.get("estoque"), 10),
+          categoria_id: f.get("categoria_id") ? parseInt(f.get("categoria_id"), 10) : null,
+          localizacao: f.get("localizacao") || null
+        }) });
+        if (f.get("codigo")) { await authApi("/api/produtos/" + created.id + "/codigo?codigo=" + encodeURIComponent(f.get("codigo")), { method: "PUT" }); }
+        showMsg($("#msg-produto"), "Produto cadastrado!", true);
+        e.target.reset(); await carregarTudo();
+      } catch (err) { showMsg($("#msg-produto"), err.message, false); }
+    }
+
+    async function registrarVenda(e) {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      try {
+        const enc = await authApi("/api/encomendas", { method: "POST", body: JSON.stringify({
+          cliente_nome: f.get("cliente_nome"),
+          prescricao: null,
+          itens: [{ produto_id: parseInt(f.get("produto_id"), 10), quantidade: parseInt(f.get("quantidade"), 10) }]
+        }) });
+        showMsg($("#msg-venda"), `Venda #${enc.id} concluída! Total: ${fmt(enc.total)}`, true);
+        e.target.reset(); await carregarTudo();
+      } catch (err) { showMsg($("#msg-venda"), err.message, false); }
+    }
+
+    async function ajustarStock(e) {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      try {
+        await authApi("/api/produtos/" + f.get("produto_id") + "/stock", { method: "PATCH", body: JSON.stringify({ estoque: parseInt(f.get("estoque"), 10) }) });
+        showMsg($("#msg-stock"), "Stock atualizado!", true);
+        e.target.reset(); await carregarTudo();
+      } catch (err) { showMsg($("#msg-stock"), err.message, false); }
+    }
+
+    async function criarEncomenda(e) {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      try {
+        const modalidade = f.get("modalidade");
+        const cliente_nome = modalidade === "BALCAO" ? f.get("cliente_nome") : f.get("cliente_nome") + " (" + f.get("contacto") + ") [" + modalidade + "]";
+        const enc = await authApi("/api/encomendas", { method: "POST", body: JSON.stringify({
+          cliente_nome: cliente_nome,
+          prescricao: f.get("prescricao") || null,
+          itens: [{ produto_id: parseInt(f.get("produto_id"), 10), quantidade: parseInt(f.get("quantidade"), 10) }]
+        }) });
+        showMsg($("#msg-enc"), `Encomenda #${enc.id} criada! Total: ${fmt(enc.total)}`, true);
+        e.target.reset(); await carregarTudo();
+      } catch (err) { showMsg($("#msg-enc"), err.message, false); }
+    }
+
+    function renderProdutosTable() {
+      const q = $("#prodSearch").value.trim().toLowerCase();
+      const f = $("#prodFilterCat").value;
+      const list = produtos.filter(p => {
+        const t = !q || p.nome.toLowerCase().includes(q);
+        const ok = !f || p.categoria_id == f;
+        return t && ok;
+      });
+      const start = (prodPage - 1) * PROD_PAGE_SIZE;
+      const pageItems = list.slice(start, start + PROD_PAGE_SIZE);
+      const tbody = $("#tabela-produtos");
+      tbody.innerHTML = "";
+      if (!pageItems.length) { tbody.appendChild(h("tr", null, h("td", { colspan: 5, class: "empty", text: "Sem produtos." }))); }
+      else {
+        for (const p of pageItems) {
+          const tr = h("tr", null,
+            h("td", { text: p.nome }),
+            h("td", { text: catName(p.categoria_id) }),
+            h("td", { text: fmt(p.preco) }),
+            h("td", null, h("span", { class: "badge " + estoqueClass(p.estoque), text: p.estoque + " " + estoqueLabel(p.estoque) })),
+            h("td", null,
+              h("button", { class: "btn btn-secondary btn-sm", onclick: "editarProduto(" + p.id + ")", text: "Editar" }),
+              h("button", { class: "btn btn-danger btn-sm", style: "margin-left:4px;", onclick: "apagarProduto(" + p.id + ")", text: "Apagar" })
+            )
+          );
+          tbody.appendChild(tr);
+        }
+      }
+      $("#prodInfo").textContent = list.length ? `A mostrar ${start+1}–${Math.min(start+PROD_PAGE_SIZE, list.length)} de ${list.length}` : "";
+      $("#prodPrev").disabled = prodPage <= 1;
+      $("#prodNext").disabled = start + PROD_PAGE_SIZE >= list.length;
+    }
+
+    function renderStockTable() {
+      const q = $("#stockSearch").value.trim().toLowerCase();
+      const f = $("#stockFilter").value;
+      const list = produtos.filter(p => {
+        const t = !q || p.nome.toLowerCase().includes(q);
+        const ok = !f || (f === "out" && p.estoque <= 0) || (f === "low" && p.estoque > 0 && p.estoque <= 5);
+        return t && ok;
+      });
+      const tbody = $("#tabela-stock");
+      tbody.innerHTML = "";
+      if (!list.length) { tbody.appendChild(h("tr", null, h("td", { colspan: 6, class: "empty", text: "Sem resultados." }))); }
+      else {
+        for (const p of list) {
+          const lote = "LOTE-" + p.id.toString().padStart(3, "0") + "A";
+          const validade = "2027-" + String((p.id % 12) + 1).padStart(2, "0");
+          const tr = h("tr", null,
+            h("td", null, h("strong", { text: p.nome })),
+            h("td", { text: catName(p.categoria_id) }),
+            h("td", { text: lote }),
+            h("td", { text: validade }),
+            h("td", null, h("span", { class: "badge " + estoqueClass(p.estoque), text: p.estoque + " " + estoqueLabel(p.estoque) })),
+            h("td", null, h("button", { class: "btn btn-secondary btn-sm", onclick: "switchTab('gestao'); document.getElementById('venda-produto').value=" + p.id + ";", text: "Vender" }))
+          );
+          tbody.appendChild(tr);
+        }
+      }
+    }
+
+    async function carregarAlertasAPI() {
+      try {
+        const tipo = $("#alertaTipo")?.value || "";
+        const lido = $("#alertaLido")?.value || "";
+        let url = "/api/encomendas/alertas?limit=100";
+        if (tipo) url += "&tipo=" + encodeURIComponent(tipo);
+        if (lido !== "") url += "&apenas_nao_lidos=" + (lido === "false" ? "true" : "false");
+        const alertas = await authApi(url);
+        const tbody = $("#tabela-alertas");
+        tbody.innerHTML = "";
+        if (!alertas.length) {
+          tbody.appendChild(h("tr", null, h("td", { colspan: 5, class: "empty", text: "Sem alertas." })));
+          return;
+        }
+        for (const a of alertas) {
+          const tr = h("tr", null,
+            h("td", null, h("span", { class: "badge " + (a.tipo === "ruptura" ? "b-err" : a.tipo === "stock_baixo" ? "b-warn" : a.tipo === "validade_proxima" ? "b-info" : "b-warn"), text: a.tipo.toUpperCase() })),
+            h("td", { text: a.produto_id ? `Produto #${a.produto_id}` : (a.encomenda_id ? `Encomenda #${a.encomenda_id}` : "—") }),
+            h("td", { text: a.mensagem }),
+            h("td", { text: new Date(a.criado_em).toLocaleString("pt-PT") }),
+            h("td", null,
+              a.lido ? h("span", { class: "badge b-ok", text: "Lido" }) : h("button", { class: "btn btn-primary btn-sm", onclick: "marcarAlertaLido(" + a.id + ")", text: "Marcar lido" })
+            )
+          );
+          tbody.appendChild(tr);
+        }
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function marcarAlertaLido(id) {
+      try {
+        await authApi("/api/encomendas/alertas/" + id + "/ler", { method: "PATCH" });
+        toast("Alerta marcado como lido");
+        carregarAlertasAPI();
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function marcarTodosLidos() {
+      try {
+        const alertas = await authApi("/api/encomendas/alertas?apenas_nao_lidos=true&limit=100");
+        for (const a of alertas) {
+          await authApi("/api/encomendas/alertas/" + a.id + "/ler", { method: "PATCH" });
+        }
+        toast("Todos os alertas marcados como lidos");
+        carregarAlertasAPI();
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function carregarRastreabilidade() {
+      try {
+        const tipo = $("#rastTipo")?.value || "";
+        const encomendaId = $("#rastEncomenda")?.value || "";
+        let url = "/api/encomendas/rastreabilidade?limit=200";
+        if (tipo) url += "&tipo=" + encodeURIComponent(tipo);
+        if (encomendaId) url += "&encomenda_id=" + encodeURIComponent(encomendaId);
+        const rast = await authApi(url);
+        const tbody = $("#tabela-rastreabilidade");
+        tbody.innerHTML = "";
+        if (!rast.length) {
+          tbody.appendChild(h("tr", null, h("td", { colspan: 10, class: "empty", text: "Sem movimentos registados." })));
+          return;
+        }
+        const tipoLabels = {
+          entrada: "Entrada", saida_venda: "Saída Venda", saida_encomenda: "Saída Encomenda",
+          ajuste: "Ajuste", transferencia: "Transferência", perda: "Perda", devolucao: "Devolução"
+        };
+        for (const r of rast) {
+          const tr = h("tr", null,
+            h("td", { text: new Date(r.criado_em).toLocaleString("pt-PT") }),
+            h("td", { text: r.produto_id ? `Produto #${r.produto_id}` : "—" }),
+            h("td", null, h("span", { class: "badge b-info", text: tipoLabels[r.tipo] || r.tipo })),
+            h("td", { text: r.quantidade }),
+            h("td", { text: r.stock_anterior }),
+            h("td", { text: r.stock_novo }),
+            h("td", { text: r.lote || "—" }),
+            h("td", { text: r.validade || "—" }),
+            h("td", { text: r.encomenda_id ? `#${r.encomenda_id}` : "—" }),
+            h("td", { text: r.observacao || "—" })
+          );
+          tbody.appendChild(tr);
+        }
+      } catch (e) { toast(e.message, true); }
+    }
+
+    function renderEncomendasTable() {
+      const tbody = $("#tabela-encomendas");
+      tbody.innerHTML = "";
+      if (!encomendas.length) { tbody.appendChild(h("tr", null, h("td", { colspan: 7, class: "empty", text: "Nenhuma encomenda ainda." }))); return; }
+      for (const e of encomendas.slice(0, 20)) {
+        const statusBadge = e.status === "entregue" ? "b-ok" : e.status === "cancelada" ? "b-err" : e.status === "preparacao" ? "b-info" : "b-warn";
+        const tr = h("tr", null,
+          h("td", { text: "#" + e.id }),
+          h("td", { text: e.cliente_nome }),
+          h("td", null, h("span", { class: "badge " + (e.modalidade === "ENTREGA" ? "b-info" : e.modalidade === "LEVANTAMENTO" ? "b-warn" : "b-ok"), text: e.modalidade || "—" })),
+          h("td", { text: fmt(e.total) }),
+          h("td", null, h("span", { class: "badge " + statusBadge, text: e.status || "pendente" })),
+          h("td", { text: e.foto_url ? "📷" : "—" }),
+          h("td", null,
+            h("a", { class: "btn btn-secondary btn-sm", href: "/api/encomendas/" + e.id + "/receipt", target: "_blank", text: "Recibo" }),
+            h("a", { class: "btn btn-secondary btn-sm", style: "margin-left:4px;", href: "/api/encomendas/" + e.id + "/quote", target: "_blank", text: "Cotação" }),
+            !e.foto_url ? h("input", { type: "file", accept: "image/*", style: "display:none;", id: "foto-" + e.id, onchange: "uploadFoto(" + e.id + ", this)" }) : null,
+            !e.foto_url ? h("button", { class: "btn btn-secondary btn-sm", style: "margin-left:4px;", onclick: "document.getElementById('foto-" + e.id + "').click()", text: "Foto" }) : null,
+            e.status === "pendente" ? h("button", { class: "btn btn-primary btn-sm", style: "margin-left:4px;", onclick: "atualizarStatusEncomenda(" + e.id + ", 'preparacao')", text: "Preparar" }) : null,
+            e.status === "preparacao" ? h("button", { class: "btn btn-primary btn-sm", style: "margin-left:4px;", onclick: "atualizarStatusEncomenda(" + e.id + ", 'entregue')", text: "Entregar" }) : null
+          )
+        );
+        tbody.appendChild(tr);
+      }
+    }
+
+    async function uploadFoto(encomendaId, input) {
+      const file = input.files[0];
+      if (!file) return;
+      const formData = new FormData();
+      formData.append("file", file);
+      try {
+        const r = await fetch("/api/encomendas/" + encomendaId + "/foto", { method: "POST", credentials: "include", body: formData });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.detail || "Erro no upload");
+        toast("Foto enviada!");
+        encomendas = await authApi("/api/encomendas?limit=200");
+        renderEncomendasTable();
+      } catch (err) { toast(err.message, true); }
+    }
+
+    async function atualizarStatusEncomenda(id, status) {
+      try {
+        await authApi("/api/encomendas/" + id, { method: "PATCH", body: JSON.stringify({ status }) });
+        toast("Status atualizado para " + status);
+        encomendas = await authApi("/api/encomendas?limit=200");
+        renderEncomendasTable();
+      } catch (err) { toast(err.message, true); }
+    }
+
+    async function editarProduto(id) {
+      const p = produtos.find(x => x.id === id); if (!p) return;
+      const nome = prompt("Novo nome:", p.nome); if (!nome) return;
+      const preco = parseFloat(prompt("Novo preço:", p.preco)); if (isNaN(preco)) return;
+      const estoque = parseInt(prompt("Novo estoque:", p.estoque), 10); if (isNaN(estoque)) return;
+      try {
+        await authApi("/api/produtos/" + id, { method: "PUT", body: JSON.stringify({ nome, preco, estoque }) });
+        toast("Produto atualizado"); await carregarTudo();
+      } catch (err) { toast(err.message, true); }
+    }
+
+    async function apagarProduto(id) {
+      if (!confirm("Apagar este produto?")) return;
+      try {
+        await authApi("/api/produtos/" + id, { method: "DELETE" });
+        toast("Produto removido"); await carregarTudo();
+      } catch (err) { toast(err.message, true); }
+    }
+
+    // ===== LOTES =====
+    async function carregarLotes() {
+      try {
+        const produtoId = $("#loteProduto")?.value || "";
+        const filtro = $("#loteFilter")?.value || "";
+        let url = "/api/lotes?limit=200";
+        if (produtoId) url += "&produto_id=" + encodeURIComponent(produtoId);
+        if (filtro === "com_stock") url += "&apenas_com_stock=true";
+        if (filtro === "validade_proxima") url += "&validade_proxima_dias=30";
+        if (filtro === "vencidos") url += "&validade_proxima_dias=0"; // backend will handle this
+        const lotes = await authApi(url);
+        lotes_cache = lotes; // Update cache for modal dropdowns
+        const tbody = $("#tabela-lotes");
+        tbody.innerHTML = "";
+        if (!lotes.length) {
+          tbody.appendChild(h("tr", null, h("td", { colspan: 7, class: "empty", text: "Sem lotes registados." })));
+          return;
+        }
+        const hoje = new Date().toISOString().split("T")[0];
+        for (const l of lotes) {
+          let badgeClass = "b-ok";
+          if (l.validade && l.validade < hoje) badgeClass = "b-err";
+          else if (l.validade && new Date(l.validade) <= new Date(Date.now() + 30*86400000)) badgeClass = "b-warn";
+          const tr = h("tr", null,
+            h("td", { text: l.produto_id ? `Produto #${l.produto_id}` : "—" }),
+            h("td", { text: l.codigo }),
+            h("td", { text: l.quantidade }),
+            h("td", null, h("span", { class: "badge " + badgeClass, text: l.validade || "—" })),
+            h("td", { text: l.preco_custo ? fmt(l.preco_custo) : "—" }),
+            h("td", { text: l.fornecedor || "—" }),
+            h("td", null,
+              h("button", { class: "btn btn-secondary btn-sm", onclick: "abrirModalLote(" + l.id + ")", text: "Editar" }),
+              h("button", { class: "btn btn-danger btn-sm", style: "margin-left:4px;", onclick: "apagarLote(" + l.id + ")", text: "Apagar" })
+            )
+          );
+          tbody.appendChild(tr);
+        }
+      } catch (e) { toast(e.message, true); }
+    }
+
+    function abrirModalLote(loteId = null) {
+      const p = loteId ? (lotes_cache || []).find(x => x.id === loteId) : null;
+      const html = `
+        <h3>${loteId ? "Editar Lote" : "Novo Lote"}</h3>
+        <input type="hidden" id="loteId" value="${loteId || ""}">
+        <label>Produto</label>
+        <select id="loteProdutoId" required>${produtos.map(pr => `<option value="${pr.id}" ${p && p.produto_id === pr.id ? "selected" : ""}>${pr.nome}</option>`).join("")}</select>
+        <label>Código do Lote</label>
+        <input type="text" id="loteCodigo" placeholder="Ex.: LT-2024-001" value="${p ? p.codigo : ""}" required>
+        <label>Quantidade</label>
+        <input type="number" id="loteQuantidade" min="0" value="${p ? p.quantidade : 0}" required>
+        <label>Validade (YYYY-MM-DD)</label>
+        <input type="date" id="loteValidade" value="${p ? p.validade : ""}">
+        <label>Preço de Custo</label>
+        <input type="number" id="lotePrecoCusto" step="0.01" min="0" value="${p ? p.preco_custo || "" : ""}">
+        <label>Fornecedor</label>
+        <input type="text" id="loteFornecedor" placeholder="Nome do fornecedor" value="${p ? p.fornecedor || "" : ""}">
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+          <button class="btn btn-secondary" onclick="fecharModal()">Cancelar</button>
+          <button class="btn btn-primary" onclick="salvarLote()">Salvar</button>
+        </div>
+      `;
+      mostrarModal(html);
+    }
+
+    async function salvarLote() {
+      const loteId = $("#loteId")?.value;
+      const data = {
+        produto_id: parseInt($("#loteProdutoId")?.value, 10),
+        codigo: $("#loteCodigo")?.value.trim(),
+        quantidade: parseInt($("#loteQuantidade")?.value, 10) || 0,
+        validade: $("#loteValidade")?.value || null,
+        preco_custo: parseFloat($("#lotePrecoCusto")?.value) || null,
+        fornecedor: $("#loteFornecedor")?.value.trim() || null
+      };
+      if (!data.produto_id || !data.codigo) { toast("Preencha produto e código do lote", true); return; }
+      try {
+        if (loteId) {
+          await authApi("/api/lotes/" + loteId, { method: "PATCH", body: JSON.stringify(data) });
+          toast("Lote atualizado");
+        } else {
+          await authApi("/api/lotes", { method: "POST", body: JSON.stringify(data) });
+          toast("Lote criado");
+        }
+        fecharModal();
+        carregarLotes();
+      } catch (err) { toast(err.message, true); }
+    }
+
+    async function apagarLote(id) {
+      if (!confirm("Apagar este lote?")) return;
+      try {
+        await authApi("/api/lotes/" + id, { method: "DELETE" });
+        toast("Lote removido");
+        carregarLotes();
+      } catch (err) { toast(err.message, true); }
+    }
+
+    function mostrarModal(html) {
+      let modal = $("#modalOverlay");
+      if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "modalOverlay";
+        modal.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:1000;";
+        modal.innerHTML = `<div class="card" style="width:100%;max-width:480px;max-height:90vh;overflow:auto;">${html}</div>`;
+        document.body.appendChild(modal);
+      } else {
+        modal.querySelector(".card").innerHTML = html;
+        modal.style.display = "flex";
+      }
+    }
+
+    function fecharModal() {
+      const modal = $("#modalOverlay");
+      if (modal) modal.style.display = "none";
+    }
+
+    // ===== INVENTÁRIOS =====
+    let currentInvId = null;
+
+    async function carregarInventarios() {
+      try {
+        const status = $("#invStatus")?.value || "";
+        let url = "/api/inventarios?limit=50";
+        if (status) url += "&status=" + encodeURIComponent(status);
+        const invs = await authApi(url);
+        const tbody = $("#tabela-inventarios");
+        tbody.innerHTML = "";
+        if (!invs.length) {
+          tbody.appendChild(h("tr", null, h("td", { colspan: 7, class: "empty", text: "Nenhum inventário registado." })));
+          return;
+        }
+        const statusLabels = { em_andamento: "Em Andamento", concluido: "Concluído", conciliado: "Conciliado" };
+        const statusBadges = { em_andamento: "b-warn", concluido: "b-info", conciliado: "b-ok" };
+        for (const inv of invs) {
+          const tr = h("tr", null,
+            h("td", { text: "#" + inv.id }),
+            h("td", { text: inv.nome }),
+            h("td", null, h("span", { class: "badge " + (statusBadges[inv.status] || "b-info"), text: statusLabels[inv.status] || inv.status })),
+            h("td", { text: inv.utilizador_id }),
+            h("td", { text: new Date(inv.criado_em).toLocaleString("pt-PT") }),
+            h("td", { text: inv.concluido_em ? new Date(inv.concluido_em).toLocaleString("pt-PT") : "—" }),
+            h("td", null,
+              h("button", { class: "btn btn-secondary btn-sm", onclick: "abrirInventarioDetalhe(" + inv.id + ")", text: "Ver" }),
+              inv.status === "em_andamento" ? h("button", { class: "btn btn-primary btn-sm", style: "margin-left:4px;", onclick: "abrirModalInvItem(" + inv.id + ")", text: "Adicionar Item" }) : null,
+              inv.status === "concluido" ? h("button", { class: "btn btn-info btn-sm", style: "margin-left:4px;", onclick: "verConciliacao(" + inv.id + ")", text: "Conciliação" }) : null
+            )
+          );
+          tbody.appendChild(tr);
+        }
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function abrirInventarioDetalhe(invId) {
+      currentInvId = invId;
+      const inv = await authApi("/api/inventarios/" + invId);
+      $("#invDetalhe").classList.remove("hidden");
+      $("#invDetalheNome").textContent = inv.nome;
+      $("#invStatusBadge").innerHTML = `<span class="badge ${inv.status === 'em_andamento' ? 'b-warn' : inv.status === 'concluido' ? 'b-info' : 'b-ok'}">${inv.status}</span>`;
+      $("#btnConcluirInv").style.display = inv.status === "em_andamento" ? "inline-flex" : "none";
+      $("#btnVerConciliacao").style.display = inv.status === "concluido" ? "inline-flex" : "none";
+      $("#btnAplicarConciliacao").style.display = inv.status === "concluido" ? "inline-flex" : "none";
+      await carregarInventarioDetalhe();
+    }
+
+    async function carregarInventarioDetalhe() {
+      if (!currentInvId) return;
+      try {
+        const inv = await authApi("/api/inventarios/" + currentInvId);
+        const tbody = $("#tabela-inv-itens");
+        tbody.innerHTML = "";
+        if (!inv.itens || !inv.itens.length) {
+          tbody.appendChild(h("tr", null, h("td", { colspan: 8, class: "empty", text: "Nenhum item contado ainda." })));
+          return;
+        }
+        for (const item of inv.itens) {
+          const diffClass = item.diferenca === 0 ? "b-ok" : item.diferenca > 0 ? "b-warn" : "b-err";
+          const diffText = item.diferenca > 0 ? "+" + item.diferenca : item.diferenca;
+          const valorDiff = item.diferenca * (item.produto ? item.produto.preco : 0);
+          const tr = h("tr", null,
+            h("td", { text: item.produto?.nome || `Produto #${item.produto_id}` }),
+            h("td", { text: item.lote?.codigo || "—" }),
+            h("td", { text: item.quantidade_sistema }),
+            h("td", { text: item.quantidade_contada }),
+            h("td", null, h("span", { class: "badge " + diffClass, text: diffText })),
+            h("td", { text: fmt(valorDiff) }),
+            h("td", { text: item.observacao || "—" }),
+            h("td", null,
+              h("button", { class: "btn btn-danger btn-sm", onclick: "apagarInvItem(" + item.id + ")", text: "Apagar" })
+            )
+          );
+          tbody.appendChild(tr);
+        }
+      } catch (e) { toast(e.message, true); }
+    }
+
+    function abrirModalInventario() {
+      const html = `
+        <h3>Novo Inventário</h3>
+        <label>Nome</label>
+        <input type="text" id="invNome" placeholder="Ex.: Inventário Mensal Janeiro 2024" required>
+        <label>Descrição (opcional)</label>
+        <textarea id="invDescricao" rows="2" placeholder="Observações..."></textarea>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+          <button class="btn btn-secondary" onclick="fecharModal()">Cancelar</button>
+          <button class="btn btn-primary" onclick="salvarInventario()">Criar</button>
+        </div>
+      `;
+      mostrarModal(html);
+    }
+
+    async function salvarInventario() {
+      const nome = $("#invNome")?.value?.trim();
+      const descricao = $("#invDescricao")?.value?.trim() || null;
+      if (!nome) { toast("Preencha o nome do inventário", true); return; }
+      try {
+        await authApi("/api/inventarios", { method: "POST", body: JSON.stringify({ nome, descricao }) });
+        toast("Inventário criado");
+        fecharModal();
+        carregarInventarios();
+      } catch (err) { toast(err.message, true); }
+    }
+
+    function abrirModalInvItem(invId = null) {
+      const id = invId || currentInvId;
+      if (!id) { toast("Selecione um inventário primeiro", true); return; }
+      const html = `
+        <h3>Adicionar Item ao Inventário</h3>
+        <input type="hidden" id="itemInvId" value="${id}">
+        <label>Produto</label>
+        <select id="itemProdutoId" required>${produtos.map(p => `<option value="${p.id}">${p.nome} (Stock: ${p.estoque})</option>`).join("")}</select>
+        <label>Lote (opcional)</label>
+        <select id="itemLoteId"><option value="">— Sem lote (usa stock do produto) —</option>${(lotes_cache || []).filter(l => l.quantidade > 0).map(l => `<option value="${l.id}">${l.codigo} (${l.quantidade} un.)</option>`).join("")}</select>
+        <label>Quantidade Contada</label>
+        <input type="number" id="itemQtdContada" min="0" value="0" required>
+        <label>Observação (opcional)</label>
+        <input type="text" id="itemObs" placeholder="Observações...">
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+          <button class="btn btn-secondary" onclick="fecharModal()">Cancelar</button>
+          <button class="btn btn-primary" onclick="salvarInvItem()">Adicionar</button>
+        </div>
+      `;
+      mostrarModal(html);
+    }
+
+    async function salvarInvItem() {
+      const invId = parseInt($("#itemInvId")?.value, 10);
+      const data = {
+        produto_id: parseInt($("#itemProdutoId")?.value, 10),
+        lote_id: $("#itemLoteId")?.value ? parseInt($("#itemLoteId")?.value, 10) : null,
+        quantidade_contada: parseInt($("#itemQtdContada")?.value, 10) || 0,
+        observacao: $("#itemObs")?.value?.trim() || null
+      };
+      if (!data.produto_id || data.quantidade_contada < 0) { toast("Preencha produto e quantidade", true); return; }
+      try {
+        await authApi("/api/inventarios/" + invId + "/itens", { method: "POST", body: JSON.stringify(data) });
+        toast("Item adicionado");
+        fecharModal();
+        carregarInventarioDetalhe();
+      } catch (err) { toast(err.message, true); }
+    }
+
+    async function apagarInvItem(itemId) {
+      if (!confirm("Apagar este item do inventário?")) return;
+      try {
+        await authApi("/api/inventarios/itens/" + itemId, { method: "DELETE" });
+        toast("Item removido");
+        carregarInventarioDetalhe();
+      } catch (err) { toast(err.message, true); }
+    }
+
+    async function concluirInventario() {
+      if (!currentInvId) return;
+      if (!confirm("Concluir este inventário? Não poderá adicionar mais itens.")) return;
+      try {
+        await authApi("/api/inventarios/" + currentInvId + "/concluir", { method: "POST" });
+        toast("Inventário concluído");
+        carregarInventarios();
+        abrirInventarioDetalhe(currentInvId);
+      } catch (err) { toast(err.message, true); }
+    }
+
+    async function verConciliacao(invId = null) {
+      const id = invId || currentInvId;
+      if (!id) return;
+      try {
+        const conc = await authApi("/api/inventarios/" + id + "/conciliacao");
+        const tbody = $("#tabela-inv-itens");
+        tbody.innerHTML = "";
+        if (!conc.itens || !conc.itens.length) {
+          tbody.appendChild(h("tr", null, h("td", { colspan: 8, class: "empty", text: "Sem itens para conciliação." })));
+          return;
+        }
+        for (const item of conc.itens) {
+          const diffClass = item.diferenca === 0 ? "b-ok" : item.diferenca > 0 ? "b-warn" : "b-err";
+          const diffText = item.diferenca > 0 ? "+" + item.diferenca : item.diferenca;
+          const tr = h("tr", null,
+            h("td", { text: item.produto_nome }),
+            h("td", { text: item.lote_codigo || "—" }),
+            h("td", { text: item.quantidade_sistema }),
+            h("td", { text: item.quantidade_contada }),
+            h("td", null, h("span", { class: "badge " + diffClass, text: diffText })),
+            h("td", { text: fmt(item.valor_diferenca) }),
+            h("td", { text: "—" }),
+            h("td", { text: "—" })
+          );
+          tbody.appendChild(tr);
+        }
+        toast(`Conciliação: ${conc.itens_com_diferenca} itens com diferença | Total Qtd: ${conc.total_diferenca_qtd} | Valor: ${fmt(conc.total_diferenca_valor)}`);
+      } catch (err) { toast(err.message, true); }
+    }
+
+    async function aplicarConciliacao() {
+      if (!currentInvId) return;
+      if (!confirm("Aplicar conciliação? Isto ajustará o stock real do sistema. Ação irreversível.")) return;
+      try {
+        await authApi("/api/inventarios/" + currentInvId + "/aplicar", { method: "POST" });
+        toast("Conciliação aplicada - stock atualizado");
+        carregarInventarios();
+        await carregarTudo(); // atualiza produtos/stock
+        abrirInventarioDetalhe(currentInvId);
+      } catch (err) { toast(err.message, true); }
+    }
+
+    $("#loginForm").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      try {
+        const r = await api("/api/login", { method: "POST", body: JSON.stringify({ username: $("#lUser").value.trim(), password: $("#lPass").value }) });
+        currentUser = { nome: r.nome, username: r.username, role: r.role };
+        applyRole(); hideLogin(); toast("Bem-vindo, " + r.nome); await carregarTudo();
+      } catch (e) { toast(e.message, true); }
+    });
+    $("#logoutBtn").addEventListener("click", logout);
+    // Tab keyboard navigation
+    $$(".tab-btn").forEach(b => {
+      b.addEventListener("click", () => switchTab(b.dataset.tab, b));
+      b.addEventListener("keydown", (e) => {
+        const tabs = Array.from($$(".tab-btn"));
+        const idx = tabs.indexOf(b);
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+          e.preventDefault();
+          const next = tabs[(idx + 1) % tabs.length];
+          next.focus(); switchTab(next.dataset.tab, next);
+        } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+          e.preventDefault();
+          const prev = tabs[(idx - 1 + tabs.length) % tabs.length];
+          prev.focus(); switchTab(prev.dataset.tab, prev);
+        } else if (e.key === "Home") {
+          e.preventDefault(); tabs[0].focus(); switchTab(tabs[0].dataset.tab, tabs[0]);
+        } else if (e.key === "End") {
+          e.preventDefault(); tabs[tabs.length - 1].focus(); switchTab(tabs[tabs.length - 1].dataset.tab, tabs[tabs.length - 1]);
+        }
+      });
+    });
+    $("#themeToggle").addEventListener("click", () => {
+      const dark = document.documentElement.getAttribute("data-theme") === "dark";
+      if (dark) { document.documentElement.removeAttribute("data-theme"); $("#themeToggle").textContent = "☾"; localStorage.setItem("theme", "light"); }
+      else { document.documentElement.setAttribute("data-theme", "dark"); $("#themeToggle").textContent = "☀"; localStorage.setItem("theme", "dark"); }
+      $("#themeToggle").setAttribute("aria-pressed", (!dark).toString());
+    });
+    $("#prodSearch").addEventListener("input", () => { searchTerm = $("#prodSearch").value.trim().toLowerCase(); prodPage = 1; renderProdutosTable(); });
+    $("#prodFilterCat").addEventListener("change", () => { filterCat = $("#prodFilterCat").value; prodPage = 1; renderProdutosTable(); });
+    $("#prodClearFilters").addEventListener("click", () => { $("#prodSearch").value = ""; $("#prodFilterCat").value = ""; searchTerm = ""; filterCat = ""; prodPage = 1; renderProdutosTable(); });
+    $("#prodPrev").addEventListener("click", () => { if (prodPage > 1) { prodPage--; renderProdutosTable(); } });
+    $("#prodNext").addEventListener("click", () => { prodPage++; renderProdutosTable(); });
+    $("#stockSearch").addEventListener("input", renderStockTable);
+    $("#stockFilter").addEventListener("change", renderStockTable);
+    $("#rastSearch").addEventListener("input", () => { /* filter handled by backend */ carregarRastreabilidade(); });
+    $("#rastTipo").addEventListener("change", () => { /* filter handled by backend */ carregarRastreabilidade(); });
+    $("#rastEncomenda").addEventListener("change", () => { /* filter handled by backend */ carregarRastreabilidade(); });
+    $("#alertaTipo").addEventListener("change", carregarAlertasAPI);
+    $("#alertaLido").addEventListener("change", carregarAlertasAPI);
+    $("#loteProduto").addEventListener("change", carregarLotes);
+    $("#loteFilter").addEventListener("change", carregarLotes);
+    // Export listeners for Lotes
+    const btnLotesCsv = $("#exportLotesCsv");
+    const btnLotesPdf = $("#exportLotesPdf");
+    if (btnLotesCsv) btnLotesCsv.addEventListener("click", () => exportTableToCsv("tabela-lotes", "lotes.csv"));
+    if (btnLotesPdf) btnLotesPdf.addEventListener("click", () => exportTableToPdf("tabela-lotes", "lotes.pdf", "Gestão de Lotes / Validades"));
+
+    // Inventario listeners
+    $("#invStatus").addEventListener("change", carregarInventarios);
+    const btnInvCsv = $("#exportInventariosCsv");
+    const btnInvPdf = $("#exportInventariosPdf");
+    if (btnInvCsv) btnInvCsv.addEventListener("click", () => exportTableToCsv("tabela-inventarios", "inventarios.csv"));
+    if (btnInvPdf) btnInvPdf.addEventListener("click", () => exportTableToPdf("tabela-inventarios", "inventarios.pdf", "Inventários"));
+    const btnInvItensCsv = $("#exportInvItensCsv");
+    const btnInvItensPdf = $("#exportInvItensPdf");
+    if (btnInvItensCsv) btnInvItensCsv.addEventListener("click", () => exportTableToCsv("tabela-inv-itens", "inventario-itens.csv"));
+    if (btnInvItensPdf) btnInvItensPdf.addEventListener("click", () => exportTableToPdf("tabela-inv-itens", "inventario-itens.pdf", "Itens do Inventário"));
+
+    (function initTheme() { if (localStorage.getItem("theme") === "dark") { document.documentElement.setAttribute("data-theme", "dark"); $("#themeToggle").textContent = "☀"; } })();
+
+    async function renderDashboard() {
+      try {
+        const [stats, vendas30d, topProdutos, encomendasStatus, stockCategoria] = await Promise.all([
+          authApi("/api/reports/stats"),
+          authApi("/api/reports/vendas-30d"),
+          authApi("/api/reports/top-produtos"),
+          authApi("/api/reports/encomendas-status"),
+          authApi("/api/reports/stock-categoria")
+        ]);
+
+        // KPIs
+        const kpiGrid = $("#kpiGrid");
+        kpiGrid.innerHTML = "";
+        const kpis = [
+          { label: "Produtos", value: stats.total_produtos || 0, color: "var(--primary)" },
+          { label: "Vendas (30d)", value: fmt(stats.total_vendas_30d || 0), color: "var(--success)" },
+          { label: "Encomendas Pendentes", value: stats.encomendas_pendentes || 0, color: "var(--warn)" },
+          { label: "Alertas Não Lidos", value: stats.alertas_nao_lidos || 0, color: "var(--danger)" }
+        ];
+        for (const k of kpis) {
+          kpiGrid.appendChild(h("div", { class: "kpi-card" },
+            h("div", { class: "kpi-value", style: `color: ${k.color}`, text: k.value }),
+            h("div", { class: "kpi-label", text: k.label })
+          ));
+        }
+
+        // Chart: Vendas 30 dias
+        new Chart($("#chartVendas").getContext("2d"), {
+          type: "line",
+          data: {
+            labels: vendas30d.map(v => new Date(v.data).toLocaleDateString("pt-PT")),
+            datasets: [{ label: "Vendas (MT)", data: vendas30d.map(v => v.total), borderColor: "var(--primary)", backgroundColor: "rgba(13,148,136,0.1)", fill: true, tension: 0.3 }]
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+        });
+
+        // Chart: Top 5 Produtos
+        new Chart($("#chartTopProdutos").getContext("2d"), {
+          type: "bar",
+          data: {
+            labels: topProdutos.map(p => p.nome),
+            datasets: [{ label: "Quantidade", data: topProdutos.map(p => p.total_qtd), backgroundColor: "var(--primary)" }]
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+        });
+
+        // Chart: Encomendas por Status
+        new Chart($("#chartEncomendasStatus").getContext("2d"), {
+          type: "doughnut",
+          data: {
+            labels: encomendasStatus.map(e => e.status),
+            datasets: [{ data: encomendasStatus.map(e => e.count), backgroundColor: ["var(--warn)", "var(--primary)", "var(--success)", "var(--danger)"] }]
+          },
+          options: { responsive: true, maintainAspectRatio: false }
+        });
+
+        // Chart: Stock por Categoria
+        new Chart($("#chartStockCategoria").getContext("2d"), {
+          type: "bar",
+          data: {
+            labels: stockCategoria.map(s => s.categoria),
+            datasets: [{ label: "Stock", data: stockCategoria.map(s => s.total_stock), backgroundColor: "var(--accent)" }]
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+        });
+      } catch (e) {
+        console.error("Erro ao carregar dashboard:", e);
+        toast("Erro ao carregar dashboard: " + e.message, true);
+      }
+    }
+
+    // Export utilities
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function exportTableToCsv(tableId, filename) {
+      const table = document.getElementById(tableId);
+      if (!table) return;
+      const rows = table.querySelectorAll("tr");
+      const csv = [];
+      for (const row of rows) {
+        const cells = row.querySelectorAll("th, td");
+        const rowData = [];
+        for (const cell of cells) {
+          let text = cell.textContent.trim();
+          if (text.includes(",") || text.includes('"') || text.includes("\n")) {
+            text = '"' + text.replace(/"/g, '""') + '"';
+          }
+          rowData.push(text);
+        }
+        csv.push(rowData.join(","));
+      }
+      const blob = new Blob([csv.join("\n")], { type: "text/csv;charset=utf-8;" });
+      downloadBlob(blob, filename);
+    }
+
+    async function exportTableToPdf(tableId, filename, title) {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: "landscape" });
+      
+      // Add title
+      doc.setFontSize(16);
+      doc.text(title, 14, 20);
+      doc.setFontSize(10);
+      doc.text(`Gerado em: ${new Date().toLocaleString("pt-PT")}`, 14, 28);
+      
+      // Get table data
+      const table = document.getElementById(tableId);
+      if (!table) return;
+      
+      const rows = table.querySelectorAll("tr");
+      const headers = [];
+      const body = [];
+      
+      for (const row of rows) {
+        const cells = row.querySelectorAll("th, td");
+        const rowData = [];
+        for (const cell of cells) {
+          rowData.push(cell.textContent.trim());
+        }
+        if (row.querySelector("th")) {
+          headers.push(rowData);
+        } else {
+          body.push(rowData);
+        }
+      }
+      
+      // Use autoTable plugin
+      doc.autoTable({
+        head: headers.length > 0 ? [headers[0]] : [],
+        body: body,
+        startY: 35,
+        styles: { fontSize: 7, cellPadding: 2 },
+        headStyles: { fillColor: [13, 148, 136] },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        margin: { left: 10, right: 10 }
+      });
+      
+      doc.save(filename);
+    }
+
+    // Export event listeners
+    document.addEventListener("DOMContentLoaded", () => {
+      // Produtos
+      const btnProdCsv = $("#exportProdutosCsv");
+      const btnProdPdf = $("#exportProdutosPdf");
+      if (btnProdCsv) btnProdCsv.addEventListener("click", () => exportTableToCsv("tabela-produtos", "produtos.csv"));
+      if (btnProdPdf) btnProdPdf.addEventListener("click", () => exportTableToPdf("tabela-produtos", "produtos.pdf", "Catálogo de Produtos"));
+      
+      // Stock
+      const btnStockCsv = $("#exportStockCsv");
+      const btnStockPdf = $("#exportStockPdf");
+      if (btnStockCsv) btnStockCsv.addEventListener("click", () => exportTableToCsv("tabela-stock", "stock.csv"));
+      if (btnStockPdf) btnStockPdf.addEventListener("click", () => exportTableToPdf("tabela-stock", "stock.pdf", "Stock Atual"));
+      
+      // Alertas
+      const btnAlertasCsv = $("#exportAlertasCsv");
+      const btnAlertasPdf = $("#exportAlertasPdf");
+      if (btnAlertasCsv) btnAlertasCsv.addEventListener("click", () => exportTableToCsv("tabela-alertas", "alertas.csv"));
+      if (btnAlertasPdf) btnAlertasPdf.addEventListener("click", () => exportTableToPdf("tabela-alertas", "alertas.pdf", "Central de Alertas"));
+      
+      // Rastreabilidade
+      const btnRastCsv = $("#exportRastCsv");
+      const btnRastPdf = $("#exportRastPdf");
+      if (btnRastCsv) btnRastCsv.addEventListener("click", () => exportTableToCsv("tabela-rastreabilidade", "rastreabilidade.csv"));
+      if (btnRastPdf) btnRastPdf.addEventListener("click", () => exportTableToPdf("tabela-rastreabilidade", "rastreabilidade.pdf", "Rastreabilidade de Movimentos"));
+      
+      // Encomendas
+      const btnEncCsv = $("#exportEncomendasCsv");
+      const btnEncPdf = $("#exportEncomendasPdf");
+      if (btnEncCsv) btnEncCsv.addEventListener("click", () => exportTableToCsv("tabela-encomendas", "encomendas.csv"));
+      if (btnEncPdf) btnEncPdf.addEventListener("click", () => exportTableToPdf("tabela-encomendas", "encomendas.pdf", "Encomendas Recentes"));
+    });
+
+    async function bootstrap() {
+      try { currentUser = await api("/api/me"); applyRole(); hideLogin(); await carregarTudo(); }
+      catch { showLogin(); }
+    }
+    bootstrap();
+
+    // Service Worker registration for PWA
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/sw.js").then(reg => {
+          console.log("Service Worker registered:", reg.scope);
+        }).catch(err => {
+          console.log("Service Worker registration failed:", err);
+        });
+      });
+    }
+  </script>
+</body>
+</html>
