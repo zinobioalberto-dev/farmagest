@@ -15,9 +15,9 @@ from app.routers import (
     audit,
     auth,
     categorias,
+    clientes,
     encomendas,
     exames,
-    clientes,
     fornecedores,
     health,
     inventarios,
@@ -97,6 +97,7 @@ app.include_router(encomendas.router)
 app.include_router(lotes.router)
 app.include_router(inventarios.router)
 app.include_router(notificacoes.router)
+app.include_router(audit.router)
 app.include_router(clientes.router)
 app.include_router(fornecedores.router)
 app.include_router(exames.router)
@@ -113,7 +114,6 @@ async def index(request: Request):
 @app.get("/manifest.json", include_in_schema=False)
 async def manifest():
     return FileResponse("manifest.json")
-
 
 
 if __name__ == "__main__":

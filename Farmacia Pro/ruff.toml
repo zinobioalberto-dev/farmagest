@@ -1,0 +1,7 @@
+line-length = 100
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "I", "UP", "B"]
+# B008: Depends() em argumentos é o padrão idiomático do FastAPI.
+ignore = ["E501", "B008"]
