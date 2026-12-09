@@ -208,7 +208,7 @@
       <button class="logout-btn" id="logoutBtn" aria-label="Terminar sessão">Sair</button>
     </div>
     <nav class="tabs" role="tablist" aria-label="Navegação principal">
-      <button class="tab-btn active" data-tab="dashboard" role="tab" aria-selected="true" aria-controls="tab-dashboard" id="tab-btn-dashboard">Dashboard</button>
+      <button class="tab-btn" data-tab="dashboard" role="tab" aria-selected="false" aria-controls="tab-dashboard" id="tab-btn-dashboard">Dashboard</button>
       <button class="tab-btn" data-tab="gestao" role="tab" aria-selected="false" aria-controls="tab-gestao" id="tab-btn-gestao">Gestão & PDV</button>
       <button class="tab-btn" data-tab="stock" role="tab" aria-selected="false" aria-controls="tab-stock" id="tab-btn-stock">Stock</button>
       <button class="tab-btn" data-tab="lotes" role="tab" aria-selected="false" aria-controls="tab-lotes" id="tab-btn-lotes">Lotes</button>
@@ -236,7 +236,7 @@
 
   <div class="container" id="main">
     <!-- ABA 0: DASHBOARD -->
-    <section class="tab-panel active" id="tab-dashboard" role="tabpanel" aria-labelledby="tab-btn-dashboard">
+    <section class="tab-panel hidden" id="tab-dashboard" role="tabpanel" aria-labelledby="tab-btn-dashboard">
       <div class="kpi-grid" id="kpiGrid"></div>
       <div class="chart-grid">
         <div class="card chart-card">
@@ -1611,7 +1611,7 @@
       try {
         const r = await api("/api/login", { method: "POST", body: JSON.stringify({ username: $("#lUser").value.trim(), password: $("#lPass").value }) });
         currentUser = { nome: r.nome, username: r.username, role: r.role };
-        applyRole(); hideLogin(); toast("Bem-vindo, " + r.nome); await carregarTudo();
+        applyRole(); hideLogin(); switchTab("dashboard", $("#tab-btn-dashboard")); toast("Bem-vindo, " + r.nome); await carregarTudo();
       } catch (e) { toast(e.message, true); }
     });
     $("#logoutBtn").addEventListener("click", logout);
@@ -1858,7 +1858,7 @@
     });
 
     async function bootstrap() {
-      try { currentUser = await api("/api/me"); applyRole(); hideLogin(); await carregarTudo(); }
+      try { currentUser = await api("/api/me"); applyRole(); hideLogin(); switchTab("dashboard", $("#tab-btn-dashboard")); await carregarTudo(); }
       catch { showLogin(); }
     }
     bootstrap();
