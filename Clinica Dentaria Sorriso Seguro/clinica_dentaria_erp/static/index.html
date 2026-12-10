@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clínica Odontológica — Protótipo</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 24px; background: #f5f7fa; color: #1f2937; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+    .card { background: #fff; padding: 18px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    h1, h2 { margin-top: 0; color: #0f4c81; }
+    label { display: block; margin-top: 10px; font-size: 13px; font-weight: bold; }
+    input, select, textarea, button { width: 100%; padding: 8px; margin-top: 4px; border-radius: 6px; border: 1px solid #cbd5e1; box-sizing: border-box; }
+    button { background: #0f4c81; color: #fff; border: none; font-weight: bold; cursor: pointer; margin-top: 14px; }
+    button:hover { background: #09355c; }
+    .dentes { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-top: 10px; }
+    .dente-btn { padding: 8px 4px; margin-top: 0; background: #e2e8f0; color: #0f172a; font-size: 12px; }
+    .dente-btn.ativo { background: #0284c7; color: #fff; }
+    .lista-item { border-bottom: 1px solid #e2e8f0; padding: 8px 0; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <h1>Gestão Odontológica — Protótipo Local</h1>
+
+  <div class="grid">
+    <div class="card">
+      <h2>1. Cadastro de Paciente</h2>
+      <form id="formPaciente">
+        <label>Nome completo *</label>
+        <input type="text" id="nome_completo" required />
+
+        <label>Telefone *</label>
+        <input type="text" id="telefone" placeholder="+258 84..." required />
+
+        <label>Tipo de paciente</label>
+        <select id="tipo_paciente">
+          <option value="Novo">Paciente Novo</option>
+          <option value="Regular">Paciente Regular</option>
+        </select>
+
+        <label>Referido por</label>
+        <select id="referido_por">
+          <option value="">-- Selecionar --</option>
+          <option>Amigo</option>
+          <option>Familiar</option>
+          <option>Médico</option>
+          <option>Pesquisa Web / Redes Sociais</option>
+          <option>Outros</option>
+        </select>
+
+        <label>Seguradora / Convênio</label>
+        <input type="text" id="seguradora_convenio" placeholder="Ex.: Particular ou Seguradora" />
+
+        <button type="submit">Salvar Paciente</button>
+      </form>
+      <div id="msgPaciente"></div>
+    </div>
+
+    <div class="card">
+      <h2>2. Odontograma Rápido (FDI)</h2>
+      <p style="font-size:13px; margin:4px 0 8px;">Dente selecionado: <strong id="denteSelecionado">16</strong></p>
+      <div class="dentes" id="gradeDentes"></div>
+
+      <label>Face do dente</label>
+      <select id="faceDente">
+        <option>Oclusal</option>
+        <option>Incisal</option>
+        <option>Mesial</option>
+        <option>Distal</option>
+        <option>Vestibular</option>
+        <option>Lingual/Palatina</option>
+        <option>Geral</option>
+      </select>
+
+      <label>Procedimento</label>
+      <select id="procedimentoDente">
+        <option>Avaliação e Limpeza</option>
+        <option>Restauração Estética</option>
+        <option>Tratamento de Canal (Endodontia)</option>
+        <option>Extração Dentária</option>
+        <option>Prótese / Implante</option>
+        <option>Branqueamento</option>
+      </select>
+
+      <label>Valor (MZN)</label>
+      <input type="number" id="valorMzn" value="1500" step="50" />
+
+      <label>ID do Paciente</label>
+      <input type="number" id="pacienteOdontoId" value="1" min="1" />
+
+      <button type="button" id="btnAddOdonto">Adicionar ao Orçamento / Odontograma</button>
+      <div id="listaOdonto"></div>
+    </div>
+
+    <div class="card">
+      <h2>3. Pacientes e Agenda</h2>
+      <button type="button" id="btnAtualizar">Atualizar Listas</button>
+      <h3>Pacientes</h3>
+      <div id="listaPacientes"></div>
+      <h3>Agendamentos</h3>
+      <div id="listaAgendamentos"></div>
+    </div>
+  </div>
+
+  <script>
+    const API = window.location.origin;
+    let denteAtual = 16;
+    const dentesSuperiores = [18,17,16,15,14,13,12,11, 21,22,23,24,25,26,27,28];
+    const dentesInferiores = [48,47,46,45,44,43,42,41, 31,32,33,34,35,36,37,38];
+
+    const grade = document.getElementById("gradeDentes");
+    [...dentesSuperiores, ...dentesInferiores].forEach(num => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = num;
+      btn.className = "dente-btn" + (num === denteAtual ? " ativo" : "");
+      btn.onclick = () => {
+        denteAtual = num;
+        document.getElementById("denteSelecionado").textContent = num;
+        document.querySelectorAll(".dente-btn").forEach(b => b.classList.remove("ativo"));
+        btn.classList.add("ativo");
+      };
+      grade.appendChild(btn);
+    });
+
+    document.getElementById("formPaciente").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        nome_completo: document.getElementById("nome_completo").value,
+        telefone: document.getElementById("telefone").value,
+        tipo_paciente: document.getElementById("tipo_paciente").value,
+        referido_por: document.getElementById("referido_por").value || null,
+        seguradora_convenio: document.getElementById("seguradora_convenio").value || null
+      };
+      const res = await fetch(`${API}/pacientes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      document.getElementById("msgPaciente").textContent = `${data.mensagem} (ID: ${data.id})`;
+      document.getElementById("pacienteOdontoId").value = data.id;
+      carregarDados();
+    });
+
+    document.getElementById("btnAddOdonto").addEventListener("click", async () => {
+      const pid = Number(document.getElementById("pacienteOdontoId").value);
+      const payload = {
+        paciente_id: pid,
+        dente_fdi: denteAtual,
+        face: document.getElementById("faceDente").value,
+        procedimento: document.getElementById("procedimentoDente").value,
+        valor_mzn: Number(document.getElementById("valorMzn").value)
+      };
+      await fetch(`${API}/odontograma`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      carregarOdontograma(pid);
+    });
+
+    async function carregarOdontograma(pid) {
+      const res = await fetch(`${API}/odontograma/${pid}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      document.getElementById("listaOdonto").innerHTML =
+        `<p><strong>Total: ${data.total_mzn.toFixed(2)} MZN</strong></p>` +
+        data.itens.map(i => `<div class="lista-item">Dente ${i.dente_fdi} (${i.face}) — ${i.procedimento} — <strong>${i.valor_mzn} MZN</strong></div>`).join("");
+    }
+
+    async function carregarDados() {
+      const pRes = await fetch(`${API}/pacientes`);
+      if (pRes.ok) {
+        const pacientes = await pRes.json();
+        document.getElementById("listaPacientes").innerHTML = pacientes.map(p =>
+          `<div class="lista-item">#${p.id} — <strong>${p.nome_completo}</strong> (${p.telefone})</div>`
+        ).join("");
+      }
+      const aRes = await fetch(`${API}/agendamentos`);
+      if (aRes.ok) {
+        const ags = await aRes.json();
+        document.getElementById("listaAgendamentos").innerHTML = ags.map(a =>
+          `<div class="lista-item">${a.data_hora} — ${a.paciente_nome} (${a.tipo_consulta}) [${a.status}]</div>`
+        ).join("");
+      }
+    }
+
+    document.getElementById("btnAtualizar").addEventListener("click", () => {
+      carregarDados();
+      carregarOdontograma(Number(document.getElementById("pacienteOdontoId").value));
+    });
+
+    carregarDados();
+  </script>
+</body>
+</html>
