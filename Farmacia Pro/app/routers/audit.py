@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_roles
+from app.auth import exigir_perfis as require_roles
 from app.database import get_session
-from app.models import User
+from app.models import Utilizador as User
 from app.schemas import AuditOut
 from app.services import list_audit
 

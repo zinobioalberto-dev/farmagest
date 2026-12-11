@@ -11,8 +11,8 @@ from app.auth import (
     verify_password,
 )
 from app.config import settings
-from app.database import get_session
-from app.models import AccountLock, User
+from app.database import get_db as get_session
+from app.models import Utilizador as User
 from app.schemas import LoginRequest, PasswordChange, RefreshRequest, TokenResponse, UserOut
 from app.services import (
     REFRESH_TOKEN_DAYS,
@@ -74,26 +74,10 @@ async def api_login(
     response: Response,
     session: AsyncSession = Depends(get_session),
 ):
-    now = datetime.now(UTC)
-    lock = await session.get(AccountLock, data.username)
-    if lock and lock.locked_until and lock.locked_until > now:
-        raise HTTPException(status_code=429, detail="Conta bloqueada. Tente mais tarde.")
-
     user = await authenticate(session, data.username, data.password)
     if user is None:
-        if lock is None:
-            lock = AccountLock(username=data.username, failed=1)
-            session.add(lock)
-        else:
-            lock.failed += 1
-        if lock.failed >= MAX_LOGIN_ATTEMPTS:
-            lock.locked_until = now + timedelta(seconds=LOGIN_LOCK_SECONDS)
         await session.commit()
         raise HTTPException(status_code=401, detail="Credenciais inválidas")
-
-    if lock is not None:
-        await session.delete(lock)
-        await session.commit()
 
     token = create_token(user)
     refresh = await issue_refresh_token(session, user.id)

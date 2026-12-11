@@ -15,7 +15,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
   <style>
     :root {
-      --bg: #f8fafc;
+       --bg: #f1f5f9;
       --card: #ffffff;
       --primary: #0d9488;
       --primary-dark: #0f766e;
@@ -84,7 +84,7 @@
       box-shadow: var(--shadow);
     }
     .brand { display: flex; align-items: center; gap: 12px; }
-    .brand-logo { width: 40px; height: 40px; background: linear-gradient(135deg, var(--primary), var(--accent)); border-radius: 10px; display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 1.2rem; }
+    .brand-logo { width: 60px; height: 60px; border-radius: 10px; object-fit: contain; }
     .brand-name { font-size: 1.2rem; font-weight: 800; letter-spacing: -0.02em; }
     header { background: var(--card); border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; position: sticky; top: 0; z-index: 50; box-shadow: var(--shadow); }
     .container { max-width: 1200px; margin: 0 auto; padding: 24px 16px; }
@@ -178,17 +178,25 @@
   </style>
 </head>
 <body>
+  <div style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:0;">
+       <img src="/static/logo.png" alt="" style="width:400px;height:400px;object-fit:contain;opacity:0.15;" />
+  </div>
   <!-- Skip link for screen readers -->
   <a href="#main" class="skip-link">Saltar para o conteúdo principal</a>
   
   <div class="login-overlay" id="loginOverlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
-    <div class="login-box">
-      <h2 id="loginTitle">Farmácia Pro</h2>
+       <div class="login-box">
+         <img src="/static/logo.png" alt="Farmácia Pro" style="width:80px;height:80px;object-fit:contain;margin-bottom:12px;" />
+         <h2 id="loginTitle">Farmácia Pro</h2>
       <p class="sub">Entre com as suas credenciais</p>
       <form id="loginForm">
-        <div><label for="lUser">Utilizador</label><input id="lUser" autocomplete="username" required /></div>
-        <div><label for="lPass">Palavra-passe</label><input id="lPass" type="password" autocomplete="current-password" required /></div>
+        <div><label for="lUser">Utilizador</label><input id="lUser" name="email" autocomplete="username" required /></div>
+        <div><label for="lPass">Palavra-passe</label><input id="lPass" name="senha" type="password" autocomplete="current-password" required /></div>
         <button class="btn btn-primary" type="submit">Entrar</button>
+        <div id="msg-login" class="msg" style="margin-top:8px;color:var(--danger);"></div>
+        <button class="small" type="button" onclick="abrirRecuperacaoSenha()" style="margin-top:10px;">
+          Esqueci a senha
+        </button>
       </form>
       <p class="sub" style="margin-top:16px;font-size:0.8rem;">Demo: <code>admin / admin</code> ou <code>director / director</code></p>
     </div>
@@ -196,7 +204,7 @@
 
   <header>
     <div class="brand">
-      <div class="brand-logo">+</div>
+      <img class="brand-logo" src="/static/logo.png" alt="Farmácia Pro" />
       <span class="brand-name">Farmácia Pro</span>
     </div>
     <div class="user-info" id="userInfo" style="display:flex;">
@@ -234,7 +242,7 @@
     </div>
   </header>
 
-  <div class="container" id="main">
+   <div class="container" id="main" style="position:relative;">
     <!-- ABA 0: DASHBOARD -->
     <section class="tab-panel hidden" id="tab-dashboard" role="tabpanel" aria-labelledby="tab-btn-dashboard">
       <div class="kpi-grid" id="kpiGrid"></div>
@@ -289,6 +297,9 @@
               <option value="Numerário">Numerário</option>
               <option value="Cartão">Cartão / POS</option>
               <option value="M-Pesa">M-Pesa / Transferência</option>
+              <option value="MB Way">MB Way</option>
+              <option value="Cheque">Cheque</option>
+              <option value="Crédito">Crédito (Fiado)</option>
             </select>
             <label>Produto</label>
             <select id="venda-produto" name="produto_id" required><option value="">Selecione...</option></select>
@@ -663,12 +674,14 @@
 
   </div>
 
-  <script>
+   <script>
+     let authToken = localStorage.getItem("farmacia_token") || "";
     "use strict";
     const $ = (s) => document.querySelector(s);
     const $$ = (s) => document.querySelectorAll(s);
 
     let produtos = [], categorias = [], encomendas = [], currentUser = null, usuarios = [];
+    try { currentUser = JSON.parse(localStorage.getItem("farmacia_user") || "null"); } catch (_) { currentUser = null; }
     let lotes_cache = [];
     let searchTerm = "", filterCat = "", prodPage = 1, PROD_PAGE_SIZE = 8;
 
@@ -701,8 +714,9 @@
     function showMsg(el, msg, ok) { el.textContent = msg; el.className = "msg " + (ok ? "success" : "error"); }
 
     async function api(url, opts = {}) {
-      const headers = { "Content-Type": "application/json" };
-      const r = await fetch(url, { credentials: "include", headers, ...opts });
+      const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+      if (authToken) headers["Authorization"] = "Bearer " + authToken;
+      const r = await fetch(url, { credentials: "include", ...opts, headers });
       if (r.status === 204) return null;
       let body = null; const txt = await r.text(); if (txt) { try { body = JSON.parse(txt); } catch { body = txt; } }
       if (!r.ok) { const err = new Error((body && body.detail) || ("Erro " + r.status)); err.status = r.status; throw err; }
@@ -1606,14 +1620,53 @@
       } catch (err) { toast(err.message, true); }
     }
 
-    $("#loginForm").addEventListener("submit", async (ev) => {
-      ev.preventDefault();
+    async function fazerLogin(event) {
+      if (event) event.preventDefault();
+      const form = event ? event.target : document.querySelector("#loginForm");
+      const msgEl = document.getElementById("msg-login");
+      const formData = new FormData(form);
+      const email = (formData.get("email") || "").toString().trim();
+      const senha = (formData.get("senha") || "").toString();
+      if (msgEl) msgEl.textContent = "A autenticar...";
+      if (!email || !senha) {
+        if (msgEl) msgEl.textContent = "Preencha o e-mail e a senha.";
+        return;
+      }
       try {
-        const r = await api("/api/login", { method: "POST", body: JSON.stringify({ username: $("#lUser").value.trim(), password: $("#lPass").value }) });
-        currentUser = { nome: r.nome, username: r.username, role: r.role };
-        applyRole(); hideLogin(); switchTab("dashboard", $("#tab-btn-dashboard")); toast("Bem-vindo, " + r.nome); await carregarTudo();
-      } catch (e) { toast(e.message, true); }
-    });
+        let res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, senha }),
+        });
+        if (res.status === 404) {
+          res = await fetch("/api/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, senha }),
+          });
+        }
+        const texto = await res.text();
+        let data = {};
+        try { data = texto ? JSON.parse(texto) : {}; } catch (_) { throw new Error(`Resposta inesperada do servidor (HTTP ${res.status}).`); }
+        if (!res.ok) { throw new Error(data.detail || `Falha no login (HTTP ${res.status}).`); }
+        if (!data.access_token) { throw new Error("Login respondeu OK, mas sem access_token."); }
+        authToken = data.access_token;
+        currentUser = { nome: data.nome, perfil: data.perfil };
+        localStorage.setItem("farmacia_token", authToken);
+        localStorage.setItem("farmacia_user", JSON.stringify(currentUser));
+        if (msgEl) msgEl.textContent = `Sessão iniciada: ${data.nome} (${data.perfil}).`;
+        if (typeof atualizarUIAuth === "function") atualizarUIAuth();
+        if (typeof applyRole === "function") applyRole();
+        if (typeof hideLogin === "function") hideLogin();
+        if (typeof carregarTudo === "function") carregarTudo();
+      } catch (err) {
+        console.error("Erro no login:", err);
+        if (msgEl) msgEl.textContent = err.message || "Erro ao tentar fazer login.";
+        if (typeof toast === "function") toast(err.message || "Erro ao tentar fazer login.", true);
+      }
+    }
+
+    $("#loginForm").addEventListener("submit", fazerLogin);
     $("#logoutBtn").addEventListener("click", logout);
     // Tab keyboard navigation
     $$(".tab-btn").forEach(b => {

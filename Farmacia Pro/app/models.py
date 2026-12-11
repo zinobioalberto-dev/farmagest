@@ -1,4 +1,5 @@
-from datetime import date, datetime
+from datetime import datetime
+
 from sqlalchemy import (
     Boolean,
     Column,
@@ -6,13 +7,34 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
-    func,
     Integer,
     String,
     Text,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import relationship
 from app.database import Base
+
+
+class Utilizador(Base):
+    __tablename__ = "utilizadores"
+
+    id = Column(Integer, primary_key=True, index=True)
+    nome = Column(String(120), nullable=False)
+    email = Column(String(150), unique=True, nullable=False, index=True)
+    senha_hash = Column(String(255), nullable=False)
+    perfil = Column(String(30), default="CLIENTE", nullable=False)
+    ativo = Column(Boolean, default=True, nullable=False)
+    criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class Categoria(Base):
+    __tablename__ = "categorias"
+
+    id = Column(Integer, primary_key=True, index=True)
+    nome = Column(String(80), unique=True, nullable=False, index=True)
+    descricao = Column(String(255), nullable=True)
+
+    produtos = relationship("Produto", back_populates="categoria_obj")
 
 
 class Produto(Base):
@@ -21,12 +43,13 @@ class Produto(Base):
     id = Column(Integer, primary_key=True, index=True)
     sku = Column(String(50), unique=True, nullable=False, index=True)
     nome = Column(String(150), nullable=False, index=True)
-    categoria = Column(String(80), default="Geral", nullable=False)
+    categoria_id = Column(Integer, ForeignKey("categorias.id"), nullable=True, index=True)
     preco_venda = Column(Float, nullable=False)
     stock_minimo = Column(Integer, default=10, nullable=False)
     requer_receita = Column(Boolean, default=False, nullable=False)
     ativo = Column(Boolean, default=True, nullable=False)
 
+    categoria_obj = relationship("Categoria", back_populates="produtos")
     lotes = relationship("Lote", back_populates="produto", cascade="all, delete-orphan")
 
 
@@ -50,8 +73,8 @@ class MovimentoStock(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     lote_id = Column(Integer, ForeignKey("lotes.id"), nullable=False, index=True)
-    tipo = Column(String(30), nullable=False)  # ENTRADA | VENDA | AJUSTE_INVENTARIO | ENCOMENDA
-    quantidade = Column(Integer, nullable=False)  # positivo = entrada, negativo = saída
+    tipo = Column(String(30), nullable=False)
+    quantidade = Column(Integer, nullable=False)
     observacao = Column(Text, nullable=True)
     criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
 
@@ -64,13 +87,11 @@ class Venda(Base):
     id = Column(Integer, primary_key=True, index=True)
     cliente_nome = Column(String(120), default="Consumidor Final", nullable=False)
     forma_pagamento = Column(String(50), default="Numerário", nullable=False)
-    origem = Column(String(30), default="BALCAO", nullable=False)  # BALCAO | ENCOMENDA_ONLINE
+    origem = Column(String(30), default="BALCAO", nullable=False)
     total = Column(Float, nullable=False)
-    exame_id = Column(Integer, ForeignKey("exames.id"), nullable=True, index=True)
     criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     itens = relationship("ItemVenda", back_populates="venda", cascade="all, delete-orphan")
-    exame = relationship("Exame", back_populates="venda", uselist=False)
 
 
 class ItemVenda(Base):
@@ -94,19 +115,14 @@ class EncomendaCliente(Base):
     cliente_nome = Column(String(120), nullable=False)
     contacto = Column(String(80), nullable=False)
     endereco_entrega = Column(String(255), nullable=False)
-    modalidade = Column(String(30), default="ENTREGA", nullable=False)  # ENTREGA | LEVANTAMENTO
+    modalidade = Column(String(30), default="ENTREGA", nullable=False)
     observacoes = Column(Text, nullable=True)
-    status = Column(
-        String(30), default="PENDENTE", nullable=False
-    )  # PENDENTE | EM_SEPARACAO | PRONTO | CONCLUIDA | CANCELADA
+    status = Column(String(30), default="PENDENTE", nullable=False)
     total_estimado = Column(Float, default=0.0, nullable=False)
     venda_id = Column(Integer, ForeignKey("vendas.id"), nullable=True)
     criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
-    receita_arquivo = Column(String(255), nullable=True)
 
-    itens = relationship(
-        "ItemEncomenda", back_populates="encomenda", cascade="all, delete-orphan"
-    )
+    itens = relationship("ItemEncomenda", back_populates="encomenda", cascade="all, delete-orphan")
 
 
 class ItemEncomenda(Base):
@@ -138,53 +154,33 @@ class Alerta(Base):
     __tablename__ = "alertas"
 
     id = Column(Integer, primary_key=True, index=True)
-    tipo = Column(String(40), nullable=False, index=True)  # STOCK_BAIXO | VALIDADE_PROXIMA | LOTE_VENCIDO | NOVA_ENCOMENDA
+    tipo = Column(String(40), nullable=False, index=True)
     chave_unica = Column(String(160), unique=True, nullable=True)
     mensagem = Column(Text, nullable=False)
     lido = Column(Boolean, default=False, nullable=False)
     criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
 
-# app/models.py (adicione esta classe)
-class Utilizador(Base):
-    __tablename__ = "utilizadores"
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
 
     id = Column(Integer, primary_key=True, index=True)
-    nome = Column(String(120), nullable=False)
-    email = Column(String(150), unique=True, nullable=False, index=True)
-    senha_hash = Column(String(255), nullable=False)
-    perfil = Column(String(30), default="CLIENTE", nullable=False)  # ADMINISTRADOR | CAIXA | CLIENTE
-    ativo = Column(Boolean, default=True, nullable=False)    
-
-class Fornecedor(Base):
-    __tablename__ = "fornecedores"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    nome: Mapped[str] = mapped_column(String(150), nullable=False)
-    contacto: Mapped[str | None] = mapped_column(String(80))
-    endereco: Mapped[str | None] = mapped_column(String(255))
-    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    username = Column(String(120), nullable=True)
+    user_id = Column(Integer, nullable=True)
+    action = Column(String(80), nullable=False)
+    entity = Column(String(80), nullable=True)
+    entity_id = Column(Integer, nullable=True)
+    details = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
 
-class Exame(Base):
-    __tablename__ = "exames"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    paciente: Mapped[str | None] = mapped_column(String(150))
-    tensao_arterial: Mapped[str | None] = mapped_column(String(20))
-    glicose: Mapped[float | None] = mapped_column(Float)
-    tdr_malaria: Mapped[str | None] = mapped_column(String(20))
-    valor: Mapped[float | None] = mapped_column(Float)
-    venda_id: Mapped[int | None] = mapped_column(ForeignKey("vendas.id"), nullable=True)
-    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-    venda: Mapped["Venda | None"] = relationship(back_populates="exame")
+from enum import Enum
 
 
-class Cliente(Base):
-    __tablename__ = "clientes"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    nome: Mapped[str] = mapped_column(String(150), nullable=False)
-    contacto: Mapped[str | None] = mapped_column(String(80))
-    endereco: Mapped[str | None] = mapped_column(String(255))
-    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+class AlertaTipo(str, Enum):
+    RUPTURA = "RUPTURA"
+    STOCK_BAIXO = "STOCK_BAIXO"
+    VALIDADE_PROXIMA = "VALIDADE_PROXIMA"
+    PEDIDO_PENDENTE = "PEDIDO_PENDENTE"
+    LOTE_VENCIDO = "LOTE_VENCIDO"
+    NOVA_ENCOMENDA = "NOVA_ENCOMENDA"

@@ -1,90 +1,118 @@
-import base64
+from datetime import datetime, timedelta
 import hashlib
-import hmac
-import json
 import os
-import time
+import secrets
+from fastapi import Depends, Header, HTTPException
+from sqlalchemy.orm import Session
+from app.database import get_db
+from app.models import Utilizador
 
-from fastapi import Depends, Header, HTTPException, Request, status
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+SESSOES_ATIVAS: dict[str, dict] = {}
+TEMPO_SESSAO_HORAS = 12
 
-from app.config import settings
-from app.database import get_session
-from app.models import User
-
-PBKDF2_ROUNDS = 120_000
-
-
-def hash_password(password: str) -> str:
-    salt = os.urandom(16)
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, PBKDF2_ROUNDS)
-    return salt.hex() + "$" + dk.hex()
+CODIGOS_RECUPERACAO: dict[str, dict] = {}
+MINUTOS_EXPIRACAO_RECUPERACAO = 15
 
 
-def verify_password(password: str, stored: str) -> bool:
-    try:
-        salt_hex, hash_hex = stored.split("$", 1)
-        salt = bytes.fromhex(salt_hex)
-    except (ValueError, AttributeError):
-        return False
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, PBKDF2_ROUNDS)
-    return hmac.compare_digest(dk.hex(), hash_hex)
-
-
-def create_token(user: User) -> str:
-    payload = {
-        "sub": user.username,
-        "role": user.role,
-        "exp": int(time.time()) + settings.TOKEN_EXPIRE_MINUTES * 60,
+def gerar_codigo_recuperacao(email: str) -> str:
+    email_norm = email.strip().lower()
+    codigo = f"{secrets.randbelow(1_000_000):06d}"
+    CODIGOS_RECUPERACAO[email_norm] = {
+        "codigo": codigo,
+        "expira_em": datetime.utcnow() + timedelta(minutes=MINUTOS_EXPIRACAO_RECUPERACAO),
     }
-    raw = json.dumps(payload).encode()
-    b64 = base64.urlsafe_b64encode(raw).decode().rstrip("=")
-    sig = hmac.new(settings.SECRET_KEY.encode(), b64.encode(), hashlib.sha256).hexdigest()
-    return b64 + "." + sig
+    return codigo
 
 
-def decode_token(token: str) -> dict | None:
+def validar_e_consumir_codigo_recuperacao(email: str, codigo: str) -> bool:
+    email_norm = email.strip().lower()
+    registo = CODIGOS_RECUPERACAO.get(email_norm)
+    if not registo:
+        return False
+
+    if datetime.utcnow() > registo["expira_em"]:
+        CODIGOS_RECUPERACAO.pop(email_norm, None)
+        return False
+
+    if not secrets.compare_digest(registo["codigo"], codigo.strip()):
+        return False
+
+    CODIGOS_RECUPERACAO.pop(email_norm, None)
+    return True
+
+
+def hash_senha(senha: str) -> str:
+    salt = os.urandom(16).hex()
+    dk = hashlib.pbkdf2_hmac("sha256", senha.encode(), salt.encode(), 100_000).hex()
+    return f"{salt}${dk}"
+
+
+def verificar_senha(senha: str, senha_hash: str) -> bool:
     try:
-        b64, sig = token.split(".", 1)
-        expected = hmac.new(settings.SECRET_KEY.encode(), b64.encode(), hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(sig, expected):
-            return None
-        pad = "=" * (-len(b64) % 4)
-        payload = json.loads(base64.urlsafe_b64decode(b64 + pad))
-        if payload.get("exp", 0) < time.time():
-            return None
-        return payload
-    except (ValueError, json.JSONDecodeError):
-        return None
+        salt, dk = senha_hash.split("$", 1)
+    except ValueError:
+        return False
+    novo_dk = hashlib.pbkdf2_hmac("sha256", senha.encode(), salt.encode(), 100_000).hex()
+    return secrets.compare_digest(dk, novo_dk)
 
 
-async def get_current_user(
-    request: Request,
+def criar_sessao(utilizador_id: int) -> str:
+    token = secrets.token_hex(24)
+    SESSOES_ATIVAS[token] = {
+        "user_id": utilizador_id,
+        "expira_em": datetime.utcnow() + timedelta(hours=TEMPO_SESSAO_HORAS),
+    }
+    return token
+
+
+def obter_utilizador_atual(
     authorization: str | None = Header(default=None),
-    session: AsyncSession = Depends(get_session),
-) -> User:
-    token = authorization[7:] if authorization and authorization.startswith("Bearer ") else request.cookies.get("access_token")
+    db: Session = Depends(get_db),
+) -> Utilizador:
+    if not authorization:
+        raise HTTPException(status_code=401, detail="Cabeçalho Authorization em falta.")
 
-    if not token:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Não autenticado")
+    partes = authorization.strip().split(" ", 1)
+    if len(partes) != 2 or partes[0].lower() != "bearer" or not partes[1].strip():
+        raise HTTPException(status_code=401, detail="Formato inválido. Use: Bearer <token>.")
 
-    payload = decode_token(token)
-    if not payload:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token inválido ou expirado")
+    token = partes[1].strip()
+    sessao = SESSOES_ATIVAS.get(token)
+    if not sessao:
+        raise HTTPException(status_code=401, detail="Token inválido ou sessão inexistente.")
 
-    result = await session.execute(select(User).where(User.username == payload.get("sub")))
-    user = result.scalar_one_or_none()
-    if user is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Utilizador não encontrado")
+    if datetime.utcnow() > sessao["expira_em"]:
+        SESSOES_ATIVAS.pop(token, None)
+        raise HTTPException(status_code=401, detail="Sessão expirada. Faça login novamente.")
+
+    user = (
+        db.query(Utilizador)
+        .filter(Utilizador.id == sessao["user_id"], Utilizador.ativo == True)
+        .first()
+    )
+    if not user:
+        SESSOES_ATIVAS.pop(token, None)
+        raise HTTPException(status_code=401, detail="Utilizador inativo ou não encontrado.")
 
     return user
 
 
-def require_roles(*roles: str):
-    async def dependency(user: User = Depends(get_current_user)) -> User:
-        if user.role not in roles:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso negado")
+def exigir_perfis(*perfis_permitidos: str):
+    def _verifica(user: Utilizador = Depends(obter_utilizador_atual)) -> Utilizador:
+        if user.perfil not in perfis_permitidos:
+            raise HTTPException(status_code=403, detail="Permissão negada para este perfil.")
         return user
 
-    return dependency
+    return _verifica
+
+
+from app.email import enviar_email_recuperacao
+
+def revogar_sessao(authorization: str | None) -> bool:
+    if not authorization:
+        return False
+    partes = authorization.strip().split(" ", 1)
+    if len(partes) != 2 or partes[0].lower() != "bearer":
+        return False
+    token = partes[1].strip()
+    return SESSOES_ATIVAS.pop(token, None) is not None
