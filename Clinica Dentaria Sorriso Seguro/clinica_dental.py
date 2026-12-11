@@ -1,4 +1,14 @@
 import os
+try:
+    from tkcalendar import DateEntry
+    TEM_TKCALENDAR = True
+except Exception:
+    TEM_TKCALENDAR = False
+try:
+    from PIL import Image, ImageTk
+    TEM_PIL = True
+except Exception:
+    TEM_PIL = False
 import subprocess
 import sys
 from datetime import datetime
@@ -18,7 +28,7 @@ try:
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.lib.units import mm
-    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image as RLImage
     TEM_REPORTLAB = True
 except ImportError:
     TEM_REPORTLAB = False
@@ -37,6 +47,13 @@ class GeradorPDFOdonto:
         )
         styles = getSampleStyleSheet()
         elementos = []
+
+        if os.path.exists("logo.png"):
+            try:
+                elementos.append(RLImage("logo.png", width=30 * mm, height=30 * mm))
+                elementos.append(Spacer(1, 6))
+            except Exception:
+                pass
 
         estilo_titulo_clinica = ParagraphStyle(
             "ClinicaTitulo",
@@ -195,18 +212,27 @@ class TelaClinicaDental(tk.Frame):
         return self.usuario.role in roles
 
     def montar_interface_com_abas(self):
-        header = tk.Frame(self, bg="#1E3A5F", height=54)
+        header = tk.Frame(self, bg="#6C7A89", height=54)
         header.pack(fill="x")
 
         nome_user = self.usuario.nome if self.usuario else "Convidado"
         role_user = self.usuario.role.value.upper() if self.usuario else "ADMIN"
-        tk.Label(
-            header,
-            text="🦷",
-            font=("Segoe UI Emoji", 20),
-            bg="#1E3A5F",
-            fg="white",
-        ).pack(side="left", padx=(20, 6), pady=6)
+        self.lbl_logo_header = tk.Label(header, bg="#6C7A89")
+        self.lbl_logo_header.pack(side="left", padx=(20, 6), pady=6)
+        logo_path = "logo.png"
+        if os.path.exists(logo_path):
+            try:
+                if TEM_PIL:
+                    img = Image.open(logo_path).convert("RGBA")
+                    img.thumbnail((64, 64))
+                    self._img_logo_tk = ImageTk.PhotoImage(img)
+                else:
+                    self._img_logo_tk = tk.PhotoImage(file=logo_path)
+                self.lbl_logo_header.config(image=self._img_logo_tk)
+            except Exception:
+                self.lbl_logo_header.config(text="🦷", font=("Segoe UI Emoji", 20), fg="white")
+        else:
+            self.lbl_logo_header.config(text="🦷", font=("Segoe UI Emoji", 20), fg="white")
         tk.Label(
             header,
             text=f"Gestão Clínica Odontológica  •  {nome_user} [{role_user}]",
@@ -312,7 +338,7 @@ class TelaClinicaDental(tk.Frame):
 
         self.ent_nome = self._criar_campo(form, "Nome Completo *:")
         self.ent_tel = self._criar_campo(form, "Telefone / WhatsApp:")
-        self.ent_nasc = self._criar_campo(form, "Data de Nascimento (DD/MM/AAAA):")
+        self.ent_nasc = DateEntry(form, date_pattern="dd/mm/yyyy") if TEM_TKCALENDAR else self._criar_campo(form, "Data de Nascimento (DD/MM/AAAA):")
         self.ent_alergias = self._criar_campo(form, "Alergias / Anamnese Rápida:")
 
         botoes_pac = tk.Frame(painel_esq, bg="white")
@@ -454,8 +480,9 @@ class TelaClinicaDental(tk.Frame):
         form.pack(fill="x", padx=15)
 
         hoje_str = datetime.now().strftime("%d/%m/%Y")
-        self.ent_ag_data = self._criar_campo(form, "Data (DD/MM/AAAA) *:")
-        self.ent_ag_data.insert(0, hoje_str)
+        self.ent_ag_data = DateEntry(form, date_pattern="dd/mm/yyyy") if TEM_TKCALENDAR else self._criar_campo(form, "Data (DD/MM/AAAA) *:")
+        if not TEM_TKCALENDAR:
+            self.ent_ag_data.insert(0, hoje_str)
 
         self.ent_ag_hora = self._criar_campo(form, "Hora (ex: 09:30) *:")
         self.ent_ag_hora.insert(0, "09:00")
