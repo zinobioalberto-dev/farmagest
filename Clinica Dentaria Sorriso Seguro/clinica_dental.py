@@ -322,6 +322,16 @@ class TelaClinicaDental(tk.Frame):
         tk.Label(form, text=self._t("paciente") + " *:", font=("Segoe UI", 9), bg="white").pack(anchor="w", pady=(3, 1))
         self.cmb_caixa_paciente = ttk.Combobox(esq, state="readonly", font=("Segoe UI", 9))
         self.cmb_caixa_paciente.pack(fill="x", pady=(0, 6))
+        self.cmb_caixa_paciente.bind("<<ComboboxSelected>>", lambda e: self.atualizar_caixa_saldo())
+
+        tk.Label(form, text=self._t("procedimento") + ":", font=("Segoe UI", 9), bg="white").pack(anchor="w", pady=(3, 1))
+        self.cmb_caixa_procedimento = ttk.Combobox(esq, state="readonly", font=("Segoe UI", 9))
+        self.cmb_caixa_procedimento.pack(fill="x", pady=(0, 2))
+        self.cmb_caixa_procedimento.bind("<<ComboboxSelected>>", self.preencher_precopropedimento)
+
+        tk.Label(form, text=self._t("preco") + " (" + self.moeda + "):", font=("Segoe UI", 9), bg="white").pack(anchor="w", pady=(3, 1))
+        self.ent_caixa_preco = tk.Entry(esq, font=("Segoe UI", 9))
+        self.ent_caixa_preco.pack(fill="x", pady=(0, 6))
 
         tk.Label(form, text=self._t("saldo_pendente") + ":", font=("Segoe UI", 9), bg="white").pack(anchor="w", pady=(3, 1))
         self.lbl_caixa_saldo = tk.Label(esq, text=f"0.00 {self.moeda}", font=("Segoe UI", 10, "bold"), bg="white", fg="#DC3545")
@@ -390,6 +400,32 @@ class TelaClinicaDental(tk.Frame):
                 self.cmb_caixa_paciente.current(0)
                 self.atualizar_caixa_saldo()
         self.carregar_pagamentos_caixa()
+        self.carregar_procedimentos_caixa()
+
+    def carregar_procedimentos_caixa(self):
+        if not hasattr(self, "cmb_caixa_procedimento"):
+            return
+        try:
+            precos = self.db.obter_precos()
+            self.cmb_caixa_procedimento["values"] = [f"{r[1]} — {float(r[3]):,.2f} {r[4]}" for r in precos]
+            self._caixa_precos_map = {str(r[1]): (float(r[3]), r[4]) for r in precos}
+            if precos:
+                self.cmb_caixa_procedimento.current(0)
+                self.preencher_precopropedimento()
+        except Exception:
+            pass
+
+    def preencher_precopropedimento(self, event=None):
+        sel = self.cmb_caixa_procedimento.get() if hasattr(self, "cmb_caixa_procedimento") else ""
+        if not sel:
+            return
+        nome = sel.split(" — ")[0].strip()
+        mapa = getattr(self, "_caixa_precos_map", {})
+        if nome in mapa:
+            preco, moeda = mapa[nome]
+            self.ent_caixa_preco.delete(0, tk.END)
+            self.ent_caixa_preco.insert(0, f"{preco:.2f}")
+        self.atualizar_caixa_saldo()
 
     def atualizar_caixa_saldo(self):
         sel = self.cmb_caixa_paciente.get()
@@ -423,10 +459,20 @@ class TelaClinicaDental(tk.Frame):
             messagebox.showwarning("Atenção", "Paciente não encontrado.")
             return
         fin = self.db.obter_resumo_financeiro_paciente(paciente_id)
+        preco_txt = self.ent_caixa_preco.get().strip() if hasattr(self, "ent_caixa_preco") else ""
+        try:
+            preco_val = float(preco_txt.replace(",", ".").strip()) if preco_txt else None
+        except ValueError:
+            preco_val = None
+        if preco_val is not None and preco_val < 0:
+            messagebox.showwarning("Atenção", "O preço não pode ser negativo.")
+            return
+        valor_inicial = preco_val if preco_val is not None else float(fin["saldo_pendente"])
         try:
             val_txt = messagebox.askstring(
                 self._t("registrar_pagamento"),
-                f"{self._t('saldo_pendente')}: {float(fin['saldo_pendente']):,.2f} {self.moeda}\n\nValor a receber:",
+                f"{self._t('saldo_pendente')}: {float(fin['saldo_pendente']):,.2f} {self.moeda}\n"
+                f"{self._t('preco_procedimento')}: {valor_inicial:,.2f} {self.moeda}\n\nValor a receber (Admin pode alterar o preço):",
                 parent=self.winfo_toplevel(),
             )
             if val_txt is None:
