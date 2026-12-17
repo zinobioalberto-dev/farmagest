@@ -1,0 +1,19 @@
+# Ambiente e segredos
+.env
+venv/
+.venv/
+
+# Python e empacotamento
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.egg-info/
+
+# Dados locais, cópias de segurança e registos
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+backups/
+logs/
