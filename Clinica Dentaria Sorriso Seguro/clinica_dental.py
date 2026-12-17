@@ -188,12 +188,350 @@ class TelaClinicaDental(tk.Frame):
 
     STATUS_CONSULTA = ["Agendado", "Confirmado", "Em Atendimento", "Concluído", "Faltou", "Cancelado"]
 
+    IDIOMAS = {
+        "pt": {
+            "app_titulo": "Gestão Clínica Odontológica",
+            "pacientes_odontograma": "Pacientes & Odontograma",
+            "agenda": "Agenda de Consultas",
+            "estoque": "Estoque de Materiais",
+            "usuarios": "Usuários & Acessos",
+            "auditoria": "Auditoria",
+            "caixa": "Caixa / Pagamentos",
+            "preco_lista": "Lista de Preços",
+            "language": "Idioma:",
+            "procedimento": "Procedimento",
+            "valor": "Valor",
+            "saldo_pendente": "Saldo pendente",
+            "total_orcado": "Total orçado",
+            "total_pago": "Total pago",
+            "metodo_pagamento": "Método de pagamento",
+            "observacoes": "Observações",
+            "confirmar_pagamento": "Confirmar pagamento",
+            "registrar_pagamento": "Registrar pagamento",
+            "numero_recibo": "Nº recibo",
+            "data_hora": "Data/Hora",
+            "tabela_precos": "Tabela de preços",
+            "preco_procedimento": "Preço do procedimento",
+            "descricao": "Descrição",
+            "preco": "Preço",
+            "moeda": "Moeda",
+            "salvar_precos": "Salvar preços",
+            "recebido_por": "Recebido por",
+            "filtrar": "Filtrar",
+            "ver_todas": "Ver todas",
+            "filtro_data": "Filtrar por data:",
+        },
+        "en": {
+            "app_titulo": "Dental Clinic Management",
+            "pacientes_odontograma": "Patients & Chart",
+            "agenda": "Appointments",
+            "estoque": "Materials Stock",
+            "usuarios": "Users & Access",
+            "auditoria": "Audit",
+            "caixa": "Cash / Payments",
+            "preco_lista": "Price List",
+            "language": "Language:",
+            "procedimento": "Procedure",
+            "valor": "Value",
+            "saldo_pendente": "Pending balance",
+            "total_orcado": "Total estimated",
+            "total_pago": "Total paid",
+            "metodo_pagamento": "Payment method",
+            "observacoes": "Notes",
+            "confirmar_pagamento": "Confirm payment",
+            "registrar_pagamento": "Register payment",
+            "numero_recibo": "Receipt no.",
+            "data_hora": "Date/Time",
+            "tabela_precos": "Price table",
+            "preco_procedimento": "Procedure price",
+            "descricao": "Description",
+            "preco": "Price",
+            "moeda": "Currency",
+            "salvar_precos": "Save prices",
+            "recebido_por": "Received by",
+            "filtrar": "Filter",
+            "ver_todas": "Show all",
+            "filtro_data": "Filter by date:",
+        },
+        "es": {
+            "app_titulo": "Gestión Clínica Odontológica",
+            "pacientes_odontograma": "Pacientes & Odontograma",
+            "agenda": "Agenda de Consultas",
+            "estoque": "Stock de Materiales",
+            "usuarios": "Usuarios & Accesos",
+            "auditoria": "Auditoría",
+            "caixa": "Caja / Pagos",
+            "preco_lista": "Lista de Precios",
+            "language": "Idioma:",
+            "procedimento": "Procedimiento",
+            "valor": "Valor",
+            "saldo_pendente": "Saldo pendiente",
+            "total_orcado": "Total estimado",
+            "total_pago": "Total pagado",
+            "metodo_pagamento": "Método de pago",
+            "observacoes": "Observaciones",
+            "confirmar_pagamento": "Confirmar pago",
+            "registrar_pagamento": "Registrar pago",
+            "numero_recibo": "Nº recibo",
+            "data_hora": "Fecha/Hora",
+            "tabela_precos": "Tabla de precios",
+            "preco_procedimento": "Precio del procedimiento",
+            "descricao": "Descripción",
+            "preco": "Precio",
+            "moeda": "Moneda",
+            "salvar_precos": "Guardar precios",
+            "recebido_por": "Recibido por",
+            "filtrar": "Filtrar",
+            "ver_todas": "Ver todas",
+            "filtro_data": "Filtrar por fecha:",
+        },
+    }
+
+    def _t(self, chave: str) -> str:
+        return self.IDIOMAS.get(self.idioma, self.IDIOMAS["pt"]).get(chave, chave)
+
+    def _mudar_idioma(self, event=None):
+        novo = self.cmb_idioma.get()
+        if novo in self.IDIOMAS and novo != self.idioma:
+            self.idioma = novo
+            try:
+                self.db.salvar_config(self.idioma, self.moeda)
+            except Exception:
+                pass
+            self.montar_interface_com_abas()
+            self.aplicar_permissoes_perfil()
+            self.carregar_lista_pacientes()
+            self.carregar_consultas()
+            self.carregar_estoque()
+            self.carregar_precos()
+            self.carregar_caixa()
+
+    def _construir_aba_caixa(self):
+        corpo = tk.Frame(self.aba_caixa, bg="#F4F6F9")
+        corpo.pack(fill="both", expand=True, padx=6, pady=8)
+
+        esq = tk.Frame(corpo, bg="white", bd=1, relief="solid", width=380)
+        esq.pack(side="left", fill="y", padx=(0, 12))
+        esq.pack_propagate(False)
+
+        tk.Label(esq, text=self._t("registrar_pagamento"), font=("Segoe UI", 11, "bold"), bg="white", fg="#1E3A5F").pack(anchor="w", padx=15, pady=(12, 6))
+
+        form = tk.Frame(esq, bg="white")
+        form.pack(fill="x", padx=15)
+
+        tk.Label(form, text=self._t("paciente") + " *:", font=("Segoe UI", 9), bg="white").pack(anchor="w", pady=(3, 1))
+        self.cmb_caixa_paciente = ttk.Combobox(esq, state="readonly", font=("Segoe UI", 9))
+        self.cmb_caixa_paciente.pack(fill="x", pady=(0, 6))
+
+        tk.Label(form, text=self._t("saldo_pendente") + ":", font=("Segoe UI", 9), bg="white").pack(anchor="w", pady=(3, 1))
+        self.lbl_caixa_saldo = tk.Label(esq, text=f"0.00 {self.moeda}", font=("Segoe UI", 10, "bold"), bg="white", fg="#DC3545")
+        self.lbl_caixa_saldo.pack(anchor="w", pady=(0, 6))
+
+        tk.Label(form, text=self._t("metodo_pagamento") + " *:", font=("Segoe UI", 9), bg="white").pack(anchor="w", pady=(3, 1))
+        self.cmb_caixa_metodo = ttk.Combobox(esq, values=["Numerário", "e-Mola", "M-Pesa", "POS / Cartão", "Transferência Bancária"], state="readonly")
+        self.cmb_caixa_metodo.set("Numerário")
+        self.cmb_caixa_metodo.pack(fill="x", pady=(0, 6))
+
+        tk.Label(form, text=self._t("observacoes") + ":", font=("Segoe UI", 9), bg="white").pack(anchor="w", pady=(3, 1))
+        self.ent_caixa_obs = tk.Entry(esq, font=("Segoe UI", 9))
+        self.ent_caixa_obs.pack(fill="x", pady=(0, 6))
+
+        tk.Button(
+            esq,
+            text=self._t("confirmar_pagamento"),
+            bg="#198754",
+            fg="white",
+            font=("Segoe UI", 10, "bold"),
+            relief="flat",
+            cursor="hand2",
+            command=self.confirmar_pagamento_caixa,
+        ).pack(fill="x", padx=15, pady=12, ipady=4)
+
+        tk.Label(esq, text=self._t("numero_recibo") + ":", font=("Segoe UI", 9), bg="white").pack(anchor="w", pady=(3, 1))
+        self.lbl_caixa_recibo = tk.Label(esq, text="-", font=("Segoe UI", 10, "bold"), bg="white", fg="#1E3A5F")
+        self.lbl_caixa_recibo.pack(anchor="w", pady=(0, 12))
+
+        dir_frame = tk.Frame(corpo, bg="white", bd=1, relief="solid")
+        dir_frame.pack(side="right", fill="both", expand=True)
+
+        tk.Label(dir_frame, text="Pagamentos recentes", font=("Segoe UI", 11, "bold"), bg="#E9ECEF", fg="#333333", pady=10).pack(fill="x")
+
+        cols = ("id", "data", "recibo", "valor", "metodo", "recebido_por")
+        self.tree_pagamentos = ttk.Treeview(dir_frame, columns=cols, show="headings", height=12)
+        self.tree_pagamentos.heading("id", text="ID")
+        self.tree_pagamentos.heading("data", text=self._t("data_hora"))
+        self.tree_pagamentos.heading("recibo", text=self._t("numero_recibo"))
+        self.tree_pagamentos.heading("valor", text=self._t("valor"))
+        self.tree_pagamentos.heading("metodo", text=self._t("metodo_pagamento"))
+        self.tree_pagamentos.heading("recebido_por", text=self._t("recebido_por"))
+        self.tree_pagamentos.pack(fill="both", expand=True, padx=12, pady=10)
+
+        tk.Button(
+            dir_frame,
+            command=self.carregar_pagamentos_caixa,
+        ).pack(fill="x", padx=12, pady=(0, 12))
+
+    def carregar_pagamentos_caixa(self):
+        if not hasattr(self, "tree_pagamentos"):
+            return
+        for item in self.tree_pagamentos.get_children():
+            self.tree_pagamentos.delete(item)
+        try:
+            for r in self.db.listar_todos_pagamentos():
+                self.tree_pagamentos.insert("", "end", iid=str(r[0]), values=(r[0], r[1], r[2], f"{float(r[3]):,.2f} {self.moeda}", r[4], r[6]))
+        except Exception:
+            pass
+
+    def carregar_caixa(self):
+        if hasattr(self, "cmb_caixa_paciente"):
+            pacientes = self.db.listar_pacientes("")
+            self.cmb_caixa_paciente["values"] = [f"{p[1]} - {p[2]}" for p in pacientes]
+            if pacientes:
+                self.cmb_caixa_paciente.current(0)
+                self.atualizar_caixa_saldo()
+        self.carregar_pagamentos_caixa()
+
+    def atualizar_caixa_saldo(self):
+        sel = self.cmb_caixa_paciente.get()
+        if not sel:
+            self.lbl_caixa_saldo.config(text=f"0.00 {self.moeda}")
+            return
+        # obter o id pelo texto (a lista foi carregada com formato "nome - codigo")
+        # procura o paciente cujo nome corresponde
+        for p in self.db.listar_pacientes(""):
+            nome_cod = f"{p[1]} - {p[2]}"
+            if nome_cod == sel:
+                fin = self.db.obter_resumo_financeiro_paciente(p[0])
+                self.lbl_caixa_saldo.config(text=f"{float(fin['saldo_pendente']):,.2f} {self.moeda}")
+                return
+        self.lbl_caixa_saldo.config(text=f"0.00 {self.moeda}")
+
+    def confirmar_pagamento_caixa(self):
+        if not self._tem_permissao(RoleEnum.ADMIN, RoleEnum.RECEPCAO):
+            messagebox.showwarning("Acesso Restrito", "Apenas Admin ou Recepção podem registrar pagamentos.")
+            return
+        sel = self.cmb_caixa_paciente.get() if hasattr(self, "cmb_caixa_paciente") else ""
+        if not sel:
+            messagebox.showwarning("Atenção", "Selecione um paciente.")
+            return
+        paciente_id = None
+        for p in self.db.listar_pacientes(""):
+            if f"{p[1]} - {p[2]}" == sel:
+                paciente_id = p[0]
+                break
+        if not paciente_id:
+            messagebox.showwarning("Atenção", "Paciente não encontrado.")
+            return
+        fin = self.db.obter_resumo_financeiro_paciente(paciente_id)
+        try:
+            val_txt = messagebox.askstring(
+                self._t("registrar_pagamento"),
+                f"{self._t('saldo_pendente')}: {float(fin['saldo_pendente']):,.2f} {self.moeda}\n\nValor a receber:",
+                parent=self.winfo_toplevel(),
+            )
+            if val_txt is None:
+                return
+            val = float(val_txt.replace(",", ".").strip())
+        except Exception:
+            messagebox.showwarning("Atenção", "Valor inválido.")
+            return
+        try:
+            num = self.db.registrar_pagamento(
+                paciente_id,
+                val,
+                self.cmb_caixa_metodo.get(),
+                self.ent_caixa_obs.get().strip(),
+                ator=self.usuario,
+            )
+        except ValueError as exc:
+            messagebox.showerror("Erro", str(exc))
+            return
+        self.lbl_caixa_recibo.config(text=num)
+        self.carregar_caixa()
+        messagebox.showinfo(self._t("registrar_pagamento"), f"Pagamento registado ({num})!")
+
+    def _construir_aba_precos(self):
+        corpo = tk.Frame(self.aba_precos, bg="#F4F6F9")
+        corpo.pack(fill="both", expand=True, padx=6, pady=8)
+
+        tk.Label(corpo, text=self._t("tabela_precos"), font=("Segoe UI", 11, "bold"), bg="white", fg="#1E3A5F", pady=10).pack(fill="x", padx=12)
+
+        cols = ("id", "procedimento", "descricao", "preco", "moeda", "ativo")
+        self.tree_precos = ttk.Treeview(corpo, columns=cols, show="headings", height=18)
+        self.tree_precos.heading("id", text="ID")
+        self.tree_precos.heading("procedimento", text=self._t("procedimento"))
+        self.tree_precos.heading("descricao", text=self._t("descricao"))
+        self.tree_precos.heading("preco", text=self._t("preco"))
+        self.tree_precos.heading("moeda", text=self._t("moeda"))
+        self.tree_precos.heading("ativo", text=self._t("moeda"))
+        self.tree_precos.column("id", width=40, anchor="center")
+        self.tree_precos.column("procedimento", width=220)
+        self.tree_precos.column("descricao", width=280)
+        self.tree_precos.column("preco", width=100, anchor="center")
+        self.tree_precos.column("moeda", width=60, anchor="center")
+        self.tree_precos.column("ativo", width=70, anchor="center")
+        self.tree_precos.pack(fill="both", expand=True, padx=12, pady=10)
+
+        frame_form = tk.Frame(corpo, bg="white")
+        frame_form.pack(fill="x", padx=12, pady=12)
+        for label, attr in [(self._t("procedimento"), "procedimento"), (self._t("descricao"), "descricao"), (self._t("preco"), "preco")]:
+            tk.Label(frame_form, text=label + ":", font=("Segoe UI", 9), bg="white").pack(anchor="w", pady=(4, 1))
+            ent = tk.Entry(frame_form, font=("Segoe UI", 9))
+            ent.pack(fill="x", pady=(0, 4))
+            setattr(self, f"ent_pre_{attr}", ent)
+        tk.Button(
+            frame_form,
+            text=self._t("salvar_precos"),
+            bg="#0D6EFD",
+            fg="white",
+            font=("Segoe UI", 10, "bold"),
+            relief="flat",
+            cursor="hand2",
+            command=self.salvar_precos,
+        ).pack(fill="x", pady=8)
+
+    def carregar_precos(self):
+        if not hasattr(self, "tree_precos"):
+            return
+        for item in self.tree_precos.get_children():
+            self.tree_precos.delete(item)
+        for r in self.db.obter_precos():
+            self.tree_precos.insert("", "end", iid=str(r[0]), values=(r[0], r[1], r[2], f"{float(r[3]):,.2f}", r[4], "Sim" if r[5] else "Não"))
+
+    def salvar_precos(self):
+        if not self._tem_permissao(RoleEnum.ADMIN):
+            messagebox.showwarning("Acesso Restrito", "Apenas o administrador pode editar preços.")
+            return
+        proc = getattr(self, "ent_pre_procedimento", None)
+        desc = getattr(self, "ent_pre_descricao", None)
+        preco = getattr(self, "ent_pre_preco", None)
+        if not proc or not desc or not preco:
+            return
+        nome = proc.get().strip()
+        if not nome:
+            messagebox.showwarning("Atenção", "Informe o nome do procedimento.")
+            return
+        try:
+            val = float(preco.get().replace(",", ".").strip() or 0)
+            self.db.salvar_preco_procedimento(nome, desc.get(), val, self.moeda)
+        except ValueError as exc:
+            messagebox.showerror("Erro", str(exc))
+            return
+        proc.delete(0, tk.END)
+        desc.delete(0, tk.END)
+        preco.delete(0, tk.END)
+        self.carregar_precos()
+        messagebox.showinfo("Pronto", "Preço guardado.")
+
     ARCADA_SUPERIOR = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28]
     ARCADA_INFERIOR = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38]
 
     def __init__(self, master, db=None, usuario_logado=None, on_logout=None):
         super().__init__(master, bg="#F4F6F9")
         self.db = db or BancoDadosDental()
+        cfg = self.db.obter_config()
+        self.idioma = cfg.get("idioma", "pt")
+        self.moeda = cfg.get("moeda", "MT")
         self.usuario = usuario_logado
         self.on_logout = on_logout
         self.paciente_atual_id = None
@@ -203,6 +541,8 @@ class TelaClinicaDental(tk.Frame):
         self.carregar_lista_pacientes()
         self.carregar_consultas()
         self.carregar_estoque()
+        self.carregar_caixa()
+        self.carregar_precos()
         if self.usuario and self.usuario.role == RoleEnum.ADMIN:
             self.carregar_usuarios()
 
@@ -213,6 +553,7 @@ class TelaClinicaDental(tk.Frame):
 
     def montar_interface_com_abas(self):
         header = tk.Frame(self, bg="#6C7A89", height=54)
+        self.header = header
         header.pack(fill="x")
 
         nome_user = self.usuario.nome if self.usuario else "Convidado"
@@ -240,6 +581,18 @@ class TelaClinicaDental(tk.Frame):
             bg="#1E3A5F",
             fg="white",
         ).pack(side="left", padx=6, pady=12)
+
+        tk.Label(header, text=self._t("language"), bg="#1E3A5F", fg="white", font=("Segoe UI", 9, "bold")).pack(side="right", padx=(0, 6), pady=12)
+        self.cmb_idioma = ttk.Combobox(
+            header,
+            values=["pt", "en", "es"],
+            state="readonly",
+            width=3,
+            font=("Segoe UI", 9, "bold"),
+        )
+        self.cmb_idioma.bind("<<ComboboxSelected>>", self._mudar_idioma)
+        self.cmb_idioma.set(self.idioma)
+        self.cmb_idioma.pack(side="right", padx=(0, 16), pady=12)
 
         if self.on_logout:
             tk.Button(
@@ -286,22 +639,35 @@ class TelaClinicaDental(tk.Frame):
         style = ttk.Style()
         style.configure("TNotebook.Tab", font=("Segoe UI", 10, "bold"), padding=[14, 6])
 
+        if hasattr(self, "notebook"):
+            for w in list(self.notebook.winfo_children()):
+                w.destroy()
+            self.notebook.destroy()
+        if hasattr(self, "header"):
+            self.header.destroy()
+
         self.notebook = ttk.Notebook(self)
         self.notebook.pack(fill="both", expand=True, padx=12, pady=10)
 
         self.aba_odonto = tk.Frame(self.notebook, bg="#F4F6F9")
         self.aba_agenda = tk.Frame(self.notebook, bg="#F4F6F9")
         self.aba_estoque = tk.Frame(self.notebook, bg="#F4F6F9")
+        self.aba_caixa = tk.Frame(self.notebook, bg="#F4F6F9")
+        self.aba_precos = tk.Frame(self.notebook, bg="#F4F6F9")
         self.aba_usuarios = tk.Frame(self.notebook, bg="#F4F6F9")
 
-        self.notebook.add(self.aba_odonto, text="🦷 Pacientes & Odontograma")
-        self.notebook.add(self.aba_agenda, text="📅 Agenda de Consultas")
-        self.notebook.add(self.aba_estoque, text="📦 Estoque de Materiais")
-        self.notebook.add(self.aba_usuarios, text="🔐 Usuários & Acessos")
+        self.notebook.add(self.aba_odonto, text="🦷 " + self._t("pacientes_odontograma"))
+        self.notebook.add(self.aba_agenda, text="📅 " + self._t("agenda"))
+        self.notebook.add(self.aba_estoque, text="📦 " + self._t("estoque"))
+        self.notebook.add(self.aba_caixa, text="💳 " + self._t("caixa"))
+        self.notebook.add(self.aba_precos, text="💰 " + self._t("preco_lista"))
+        self.notebook.add(self.aba_usuarios, text="🔐 " + self._t("usuarios"))
 
         self._construir_aba_odonto()
         self._construir_aba_agenda()
         self._construir_aba_estoque()
+        self._construir_aba_caixa()
+        self._construir_aba_precos()
         self._construir_aba_usuarios()
 
     def aplicar_permissoes_perfil(self):

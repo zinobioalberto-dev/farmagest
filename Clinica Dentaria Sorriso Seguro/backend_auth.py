@@ -282,6 +282,144 @@ class BancoDadosDental:
         self.conn.commit()
         self._seed_admin_inicial()
         self._seed_estoque_inicial()
+        self._garantir_fase3_tabelas()
+
+    def _garantir_fase3_tabelas(self):
+        cur = self.conn.cursor()
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS tabela_precos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                procedimento TEXT NOT NULL UNIQUE,
+                descricao TEXT,
+                preco REAL NOT NULL,
+                moeda TEXT NOT NULL DEFAULT 'MT',
+                ativo INTEGER NOT NULL DEFAULT 1
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS pagamentos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                paciente_id INTEGER NOT NULL,
+                numero_recibo TEXT UNIQUE,
+                data_hora TEXT NOT NULL,
+                valor_pago REAL NOT NULL,
+                metodo_pagamento TEXT NOT NULL,
+                observacoes TEXT,
+                recebido_por TEXT NOT NULL,
+                FOREIGN KEY(paciente_id) REFERENCES pacientes(id) ON DELETE CASCADE
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS config_clinica (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                idioma TEXT NOT NULL DEFAULT 'pt',
+                moeda TEXT NOT NULL DEFAULT 'MT'
+            )
+        """)
+        cur.execute("INSERT OR IGNORE INTO config_clinica (id, idioma, moeda) VALUES (1, 'pt', 'MT')")
+        # Preenche precos padrao apenas se a tabela estiver vazia
+        cur.execute("SELECT COUNT(*) AS total FROM tabela_precos")
+        if cur.fetchone()["total"] == 0:
+            padroes = [
+                ("Consulta de Avaliação", "Avaliação clínica e tratamento inicial", 50.0),
+                ("Limpeza (Higienização)", "Limpeza odontológica profissional", 120.0),
+                ("Radiografia", "Radiografia intra-oral", 80.0),
+                ("Restauração", "Restauração composta (1 dente)", 350.0),
+                ("Endodontia (Tratamento de Canal)", "Tratamento endodôntico", 900.0),
+                ("Extração Simples", "Extração de dente simples", 250.0),
+                ("Extração Cirúrgica", "Extração cirúrgica", 600.0),
+                ("Ortopedia / Aparelho", "Procedimento ortodôntico", 1200.0),
+                ("Implantes", "Instalação de implante (inclui cirurgia)", 2500.0),
+                ("Protesio / Ponte", "Protese / ponte fixa", 1800.0),
+            ]
+            for proc, desc, preco in padroes:
+                cur.execute(
+                    "INSERT INTO tabela_precos (procedimento, descricao, preco, moeda, ativo) VALUES (?, ?, ?, 'MT', 1)",
+                    (proc, desc, preco),
+                )
+        self.conn.commit()
+
+    def obter_config(self) -> dict:
+        cur = self.conn.cursor()
+        cur.execute("SELECT * FROM config_clinica WHERE id = 1")
+        row = cur.fetchone()
+        if not row:
+            return {"idioma": "pt", "moeda": "MT"}
+        return {"idioma": row["idioma"], "moeda": row["moeda"]}
+
+    def salvar_config(self, idioma: str, moeda: str) -> None:
+        cur = self.conn.cursor()
+        cur.execute(
+            "UPDATE config_clinica SET idioma = ?, moeda = ? WHERE id = 1",
+            (idioma or "pt", (moeda or "MT").strip().upper() or "MT"),
+        )
+        self.conn.commit()
+
+    def obter_precos(self) -> list:
+        cur = self.conn.cursor()
+        cur.execute(
+            "SELECT id, procedimento, descricao, preco, moeda, ativo FROM tabela_precos WHERE ativo = 1 ORDER BY procedimento ASC"
+        )
+        return [tuple(r) for r in cur.fetchall()]
+
+    def salvar_preco_procedimento(self, procedimento: str, descricao: str, preco: float, moeda: str = "MT"):
+        cur = self.conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO tabela_precos (procedimento, descricao, preco, moeda, ativo)
+            VALUES (?, ?, ?, ?, 1)
+            ON CONFLICT(procedimento) DO UPDATE SET
+                descricao = excluded.descricao,
+                preco = excluded.preco,
+                moeda = excluded.moeda,
+                ativo = 1
+            """,
+            (procedimento.strip(), (descricao or "").strip(), float(preco), (moeda or "MT").strip().upper() or "MT"),
+        )
+        self.conn.commit()
+
+    def registrar_pagamento(self, paciente_id, valor_pago, metodo_pagamento, observacoes="", ator=None) -> str:
+        cur = self.conn.cursor()
+        cur.execute("SELECT id FROM pacientes WHERE id = ?", (paciente_id,))
+        if not cur.fetchone():
+            raise ValueError("Paciente não encontrado.")
+        val = round(float(valor_pago), 2)
+        if val <= 0:
+            raise ValueError("O valor do pagamento deve ser maior que zero.")
+        agora = datetime.now().strftime("%d/%m/%Y %H:%M")
+        ano = datetime.now().strftime("%Y")
+        cur.execute("SELECT COUNT(*) AS total FROM pagamentos")
+        seq = int(cur.fetchone()["total"] or 0) + 1
+        num_recibo = f"REC-{ano}-{seq:04d}"
+        recebido_por = (ator.nome if ator else "Sistema")
+        cur.execute(
+            """
+            INSERT INTO pagamentos (paciente_id, numero_recibo, data_hora, valor_pago, metodo_pagamento, observacoes, recebido_por)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (paciente_id, num_recibo, agora, val, (metodo_pagamento or "Numerário").strip(), (observacoes or "").strip(), recebido_por),
+        )
+        self.conn.commit()
+        return num_recibo
+
+    def obter_resumo_financeiro_paciente(self, paciente_id: int) -> dict:
+        cur = self.conn.cursor()
+        cur.execute("SELECT COALESCE(SUM(valor), 0.0) AS total FROM odontograma WHERE paciente_id = ?", (paciente_id,))
+        orcado = round(float(cur.fetchone()["total"] or 0.0), 2)
+        cur.execute("SELECT COALESCE(SUM(valor_pago), 0.0) AS total FROM pagamentos WHERE paciente_id = ?", (paciente_id,))
+        pago = round(float(cur.fetchone()["total"] or 0.0), 2)
+        return {"total_orcado": orcado, "total_pago": pago, "saldo_pendente": round(max(orcado - pago, 0.0), 2)}
+
+    def listar_pagamentos_paciente(self, paciente_id: int):
+        cur = self.conn.cursor()
+        cur.execute(
+            """
+            SELECT id, data_hora, numero_recibo, valor_pago, metodo_pagamento, observacoes, recebido_por
+            FROM pagamentos WHERE paciente_id = ? ORDER BY id DESC
+            """,
+            (paciente_id,),
+        )
+        return [tuple(r) for r in cur.fetchall()]
 
     def _seed_admin_inicial(self):
         cursor = self.conn.cursor()
@@ -564,6 +702,152 @@ class BancoDadosDental:
             (nova_qtd, agora, material_id),
         )
         self.conn.commit()
+
+    def _garantir_fase3_tabelas(self):
+        cur = self.conn.cursor()
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS tabela_precos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                procedimento TEXT NOT NULL UNIQUE,
+                descricao TEXT,
+                preco REAL NOT NULL,
+                moeda TEXT NOT NULL DEFAULT 'MT',
+                ativo INTEGER NOT NULL DEFAULT 1
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS pagamentos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                paciente_id INTEGER NOT NULL,
+                numero_recibo TEXT UNIQUE,
+                data_hora TEXT NOT NULL,
+                valor_pago REAL NOT NULL,
+                metodo_pagamento TEXT NOT NULL,
+                observacoes TEXT,
+                recebido_por TEXT NOT NULL,
+                FOREIGN KEY(paciente_id) REFERENCES pacientes(id) ON DELETE CASCADE
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS config_clinica (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                idioma TEXT NOT NULL DEFAULT 'pt',
+                moeda TEXT NOT NULL DEFAULT 'MT'
+            )
+        """)
+        cur.execute("INSERT OR IGNORE INTO config_clinica (id, idioma, moeda) VALUES (1, 'pt', 'MT')")
+        cur.execute("SELECT COUNT(*) AS total FROM tabela_precos")
+        if cur.fetchone()["total"] == 0:
+            padroes = [
+                ("Consulta de Avaliação", "Avaliação clínica e tratamento inicial", 50.0),
+                ("Limpeza (Higienização)", "Limpeza odontológica profissional", 120.0),
+                ("Radiografia", "Radiografia intra-oral", 80.0),
+                ("Restauração", "Restauração composta (1 dente)", 350.0),
+                ("Endodontia (Tratamento de Canal)", "Tratamento endodôntico", 900.0),
+                ("Extração Simples", "Extração de dente simples", 250.0),
+                ("Extração Cirúrgica", "Extração cirúrgica", 600.0),
+                ("Ortopedia / Aparelho", "Procedimento ortodôntico", 1200.0),
+                ("Implantes", "Instalação de implante (inclui cirurgia)", 2500.0),
+                ("Protesio / Ponte", "Protese / ponte fixa", 1800.0),
+            ]
+            for proc, desc, preco in padroes:
+                cur.execute(
+                    "INSERT INTO tabela_precos (procedimento, descricao, preco, moeda, ativo) VALUES (?, ?, ?, 'MT', 1)",
+                    (proc, desc, preco),
+                )
+        self.conn.commit()
+
+    def obter_config(self) -> dict:
+        cur = self.conn.cursor()
+        cur.execute("SELECT * FROM config_clinica WHERE id = 1")
+        row = cur.fetchone()
+        if not row:
+            return {"idioma": "pt", "moeda": "MT"}
+        return {"idioma": row["idioma"], "moeda": row["moeda"]}
+
+    def salvar_config(self, idioma: str, moeda: str) -> None:
+        cur = self.conn.cursor()
+        cur.execute(
+            "UPDATE config_clinica SET idioma = ?, moeda = ? WHERE id = 1",
+            (idioma or "pt", (moeda or "MT").strip().upper() or "MT"),
+        )
+        self.conn.commit()
+
+    def obter_precos(self) -> list:
+        cur = self.conn.cursor()
+        cur.execute(
+            "SELECT id, procedimento, descricao, preco, moeda, ativo FROM tabela_precos WHERE ativo = 1 ORDER BY procedimento ASC"
+        )
+        return [tuple(r) for r in cur.fetchall()]
+
+    def salvar_preco_procedimento(self, procedimento: str, descricao: str, preco: float, moeda: str = "MT"):
+        cur = self.conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO tabela_precos (procedimento, descricao, preco, moeda, ativo)
+            VALUES (?, ?, ?, ?, 1)
+            ON CONFLICT(procedimento) DO UPDATE SET
+                descricao = excluded.descricao,
+                preco = excluded.preco,
+                moeda = excluded.moeda,
+                ativo = 1
+            """,
+            (procedimento.strip(), (descricao or "").strip(), float(preco), (moeda or "MT").strip().upper() or "MT"),
+        )
+        self.conn.commit()
+
+    def registrar_pagamento(self, paciente_id, valor_pago, metodo_pagamento, observacoes="", ator=None) -> str:
+        cur = self.conn.cursor()
+        cur.execute("SELECT id FROM pacientes WHERE id = ?", (paciente_id,))
+        if not cur.fetchone():
+            raise ValueError("Paciente não encontrado.")
+        val = round(float(valor_pago), 2)
+        if val <= 0:
+            raise ValueError("O valor do pagamento deve ser maior que zero.")
+        agora = datetime.now().strftime("%d/%m/%Y %H:%M")
+        ano = datetime.now().strftime("%Y")
+        cur.execute("SELECT COUNT(*) AS total FROM pagamentos")
+        seq = int(cur.fetchone()["total"] or 0) + 1
+        num_recibo = f"REC-{ano}-{seq:04d}"
+        recebido_por = (ator.nome if ator else "Sistema")
+        cur.execute(
+            """
+            INSERT INTO pagamentos (paciente_id, numero_recibo, data_hora, valor_pago, metodo_pagamento, observacoes, recebido_por)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (paciente_id, num_recibo, agora, val, (metodo_pagamento or "Numerário").strip(), (observacoes or "").strip(), recebido_por),
+        )
+        self.conn.commit()
+        return num_recibo
+
+    def obter_resumo_financeiro_paciente(self, paciente_id: int) -> dict:
+        cur = self.conn.cursor()
+        cur.execute("SELECT COALESCE(SUM(valor), 0.0) AS total FROM odontograma WHERE paciente_id = ?", (paciente_id,))
+        orcado = round(float(cur.fetchone()["total"] or 0.0), 2)
+        cur.execute("SELECT COALESCE(SUM(valor_pago), 0.0) AS total FROM pagamentos WHERE paciente_id = ?", (paciente_id,))
+        pago = round(float(cur.fetchone()["total"] or 0.0), 2)
+        return {"total_orcado": orcado, "total_pago": pago, "saldo_pendente": round(max(orcado - pago, 0.0), 2)}
+
+    def listar_pagamentos_paciente(self, paciente_id: int):
+        cur = self.conn.cursor()
+        cur.execute(
+            """
+            SELECT id, data_hora, numero_recibo, valor_pago, metodo_pagamento, observacoes, recebido_por
+            FROM pagamentos WHERE paciente_id = ? ORDER BY id DESC
+            """,
+            (paciente_id,),
+        )
+        return [tuple(r) for r in cur.fetchall()]
+
+    def listar_todos_pagamentos(self):
+        cur = self.conn.cursor()
+        cur.execute(
+            """
+            SELECT id, data_hora, numero_recibo, valor_pago, metodo_pagamento, observacoes, recebido_por
+            FROM pagamentos ORDER BY id DESC LIMIT 500
+            """
+        )
+        return [tuple(r) for r in cur.fetchall()]
 
 
 app = FastAPI(title="API Clínica Odontológica")
